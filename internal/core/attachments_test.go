@@ -1,6 +1,7 @@
 package core
 
 import (
+	"unicode/utf8"
 	"context"
 	"errors"
 	"os"
@@ -76,5 +77,16 @@ func TestAttachmentExtension(t *testing.T) {
 				t.Fatalf("attachmentExtension(%q) = %q, want %q", tt.mimeType, got, tt.want)
 			}
 		})
+	}
+}
+
+func TestCleanAttachmentNameKeepsValidUTF8(t *testing.T) {
+	name := strings.Repeat("é", 128) + ".png"
+	got := cleanAttachmentName(name)
+	if !utf8.ValidString(got) {
+		t.Fatalf("cleanAttachmentName produced invalid UTF-8: %q", got)
+	}
+	if len(got) > 255 {
+		t.Fatalf("cleanAttachmentName exceeded 255 bytes: %d", len(got))
 	}
 }
