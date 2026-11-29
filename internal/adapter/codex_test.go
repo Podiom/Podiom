@@ -1950,3 +1950,32 @@ func TestCodexRPCErrorError(t *testing.T) {
 		})
 	}
 }
+
+func TestCodexTokenUsageTotal(t *testing.T) {
+	tests := []struct {
+		name  string
+		usage map[string]any
+		want  int64
+	}{
+		{"nil", nil, 0},
+		{"empty", map[string]any{}, 0},
+		{"snake case zero masks camel case total", map[string]any{"totalTokens": float64(99), "total_tokens": float64(0)}, 0},
+		{"masked total falls back to components", map[string]any{"totalTokens": float64(99), "total_tokens": float64(0), "input_tokens": float64(5), "output_tokens": float64(7)}, 12},
+		{"positive total wins", map[string]any{"total_tokens": float64(1), "input_tokens": float64(1000), "output_tokens": float64(2000)}, 1},
+		{"negative total falls back", map[string]any{"total_tokens": float64(-5), "input_tokens": float64(10), "output_tokens": float64(20)}, 30},
+		{"fractional positive total truncates", map[string]any{"total_tokens": 0.4, "input_tokens": float64(7)}, 0},
+		{"case insensitive total", map[string]any{"ToTaLtOkEnS": float64(42)}, 42},
+		{"underscore sensitive components", map[string]any{"input__tokens": float64(10), "output_tokens": float64(20)}, 20},
+		{"sum before truncation", map[string]any{"input_tokens": 0.5, "output_tokens": 0.5}, 1},
+		{"string total ignored", map[string]any{"total_tokens": "500", "input_tokens": float64(1), "output_tokens": float64(2)}, 3},
+		{"Go integers ignored", map[string]any{"total_tokens": 99, "input_tokens": int64(10), "output_tokens": 20}, 0},
+		{"camel case components", map[string]any{"inputTokens": float64(3), "outputTokens": float64(4)}, 7},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := codexTokenUsageTotal(tt.usage); got != tt.want {
+				t.Fatalf("codexTokenUsageTotal(%v) = %d, want %d", tt.usage, got, tt.want)
+			}
+		})
+	}
+}
