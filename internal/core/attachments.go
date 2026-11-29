@@ -140,7 +140,7 @@ func cleanAttachmentName(name string) string {
 		return r
 	}, name)
 	if len(name) > 255 {
-		name = name[:255]
+		name = cutAtRuneBoundary(name, 255)
 	}
 	return strings.TrimSpace(name)
 }
