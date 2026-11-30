@@ -5,8 +5,10 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/Podiom/Podiom/internal/config"
 	"github.com/Podiom/Podiom/internal/store"
@@ -76,5 +78,35 @@ func TestAttachmentExtension(t *testing.T) {
 				t.Fatalf("attachmentExtension(%q) = %q, want %q", tt.mimeType, got, tt.want)
 			}
 		})
+	}
+}
+
+// TestCleanAttachmentNameKeepsValidUTF8 pins the 255-byte filename cap to a
+// rune boundary. A raw slice at 255 splits a multi-byte character and stores
+// invalid UTF-8. The result must stay valid and must still be at most 255 bytes.
+func TestCleanAttachmentNameKeepsValidUTF8(t *testing.T) {
+	long := strings.Repeat("é", 128) + ".png"
+	got := cleanAttachmentName(long)
+	if !utf8.ValidString(got) {
+		t.Fatalf("cleanAttachmentName produced invalid UTF-8: %q", got)
+	}
+	if len(got) > 255 {
+		t.Fatalf("cleanAttachmentName length = %d, want <= 255", len(got))
+	}
+	if len(got) == len(long) {
+		t.Fatal("cleanAttachmentName did not truncate a name over 255 bytes")
+	}
+
+	ascii := cleanAttachmentName(strings.Repeat("a", 300) + ".png")
+	if len(ascii) != 255 {
+		t.Fatalf("ascii cap = %d bytes, want 255", len(ascii))
+	}
+	if !utf8.ValidString(ascii) {
+		t.Fatalf("ascii cap is invalid UTF-8: %q", ascii)
+	}
+
+	short := cleanAttachmentName("café.png")
+	if short != "café.png" {
+		t.Fatalf("short name = %q, want café.png", short)
 	}
 }
