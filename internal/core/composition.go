@@ -197,6 +197,10 @@ func truncateLines(b []byte, n int) []byte {
 		return b
 	}
 	lines := bytes.SplitAfter(b, []byte("\n"))
+	// A trailing newline leaves an empty last element. It is not a line.
+	if len(lines[len(lines)-1]) == 0 {
+		lines = lines[:len(lines)-1]
+	}
 	if len(lines) <= n {
 		return b
 	}
