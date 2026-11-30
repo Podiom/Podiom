@@ -67,11 +67,12 @@ func extractSubtree(r io.ReaderAt, size int64, subPath, dest string, maxBytes in
 		if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
 			return err
 		}
+		remaining := maxBytes - total
 		total += int64(f.UncompressedSize64)
 		if maxBytes > 0 && total > maxBytes {
 			return ErrTooLarge
 		}
-		if err := writeZipFile(f, target, maxBytes-total); err != nil {
+		if err := writeZipFile(f, target, remaining); err != nil {
 			return err
 		}
 		wrote = true

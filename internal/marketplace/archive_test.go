@@ -76,6 +76,29 @@ func TestExtractSubtree_ReRootsSubdir(t *testing.T) {
 	}
 }
 
+func TestExtractSubtree_PreservesFilesWithinBudget(t *testing.T) {
+	entries := []zipEntry{
+		{name: "SKILL.md", body: "abc"},
+		{name: "examples.txt", body: "1234567"},
+	}
+	zb := buildZipball(t, "repo-head", entries)
+	for _, limit := range []int64{10, 12} {
+		dest, err := extractInto(t, zb, "", limit)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, entry := range entries {
+			got, err := os.ReadFile(filepath.Join(dest, entry.name))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(got) != entry.body {
+				t.Errorf("budget %d, %s: got %q, want %q", limit, entry.name, got, entry.body)
+			}
+		}
+	}
+}
+
 func TestExtractSubtree_RejectsTraversal(t *testing.T) {
 	zb := buildZipball(t, "repo-x", []zipEntry{
 		{name: "SKILL.md", body: "ok"},
