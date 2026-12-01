@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/Podiom/Podiom/internal/config"
 	"github.com/Podiom/Podiom/internal/core"
@@ -625,7 +626,11 @@ func withWebhookPayload(body, payload string) string {
 	}
 	truncated := ""
 	if len(payload) > webhookPayloadLimit {
-		payload = payload[:webhookPayloadLimit]
+		cut := webhookPayloadLimit
+		for cut > 0 && !utf8.RuneStart(payload[cut]) {
+			cut--
+		}
+		payload = payload[:cut]
 		truncated = "\n…(truncated)"
 	}
 	var b strings.Builder

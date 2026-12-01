@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/Podiom/Podiom/internal/adapter"
 	"github.com/Podiom/Podiom/internal/config"
@@ -818,4 +819,40 @@ func writeDirWithSchedule(t *testing.T, names ...string) string {
 		writeSchedule(t, dir, name, content)
 	}
 	return dir
+}
+
+// TestWithWebhookPayloadKeepsValidUTF8 pins the webhook payload cap to a rune
+// boundary. A raw slice at webhookPayloadLimit splits a multi-byte character
+// and hands the agent invalid UTF-8. The kept payload must stay valid and must
+// still be at most webhookPayloadLimit bytes.
+func TestWithWebhookPayloadKeepsValidUTF8(t *testing.T) {
+	kept := func(t *testing.T, got string) string {
+		t.Helper()
+		start := strings.Index(got, "```\n")
+		end := strings.LastIndex(got, "\n…(truncated)")
+		if start < 0 || end < start {
+			t.Fatalf("no truncated payload block in %q", got)
+		}
+		return got[start+len("```\n") : end]
+	}
+
+	// One ASCII byte shifts every "é" so the cut lands inside one.
+	split := "a" + strings.Repeat("é", webhookPayloadLimit/2)
+	got := withWebhookPayload("body", split)
+	if !utf8.ValidString(got) {
+		t.Fatal("withWebhookPayload produced invalid UTF-8")
+	}
+	if n := len(kept(t, got)); n > webhookPayloadLimit || n < webhookPayloadLimit-1 {
+		t.Fatalf("kept payload = %d bytes, want %d or %d", n, webhookPayloadLimit-1, webhookPayloadLimit)
+	}
+
+	ascii := withWebhookPayload("body", strings.Repeat("a", webhookPayloadLimit+100))
+	if n := len(kept(t, ascii)); n != webhookPayloadLimit {
+		t.Fatalf("ascii cap = %d bytes, want %d", n, webhookPayloadLimit)
+	}
+
+	short := withWebhookPayload("body", "café")
+	if !strings.Contains(short, "```\ncafé\n```") || strings.Contains(short, "truncated") {
+		t.Fatalf("short payload changed: %q", short)
+	}
 }
