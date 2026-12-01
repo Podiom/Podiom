@@ -81,7 +81,7 @@ func GoalReviewPrompt(goal store.Goal, events []store.GoalEvent, requests []stor
 				line = string(e.Kind)
 			}
 			if len(line) > 200 {
-				line = line[:200] + "…"
+				line = cutAtRuneBoundary(line, 200) + "…"
 			}
 			fmt.Fprintf(&b, "- %s [%s] %s\n", e.CreatedAt, e.Kind, line)
 		}
@@ -223,7 +223,7 @@ func writeGoalActionItems(b *strings.Builder, actions GoalActionItems) {
 			fmt.Fprintf(b, "- [%s] %s\n", verdict, strings.TrimSpace(item.Title))
 			if note := strings.TrimSpace(item.Response); note != "" {
 				if len(note) > 500 {
-					note = note[:500] + "…"
+					note = cutAtRuneBoundary(note, 500) + "…"
 				}
 				fmt.Fprintf(b, "  Their response: %s\n", note)
 			}

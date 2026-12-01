@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/Podiom/Podiom/internal/config"
 	"github.com/Podiom/Podiom/internal/projects"
@@ -539,5 +540,33 @@ func TestGoalLeadSessionArchivesWithTheGoal(t *testing.T) {
 	}
 	if revived.ArchivedAt != "" {
 		t.Fatalf("reopened goal lead session archived at = %q, want empty", revived.ArchivedAt)
+	}
+}
+
+func TestGoalReviewPromptTruncatesAtRuneBoundary(t *testing.T) {
+	timelineBody := strings.Repeat("a", 198) + "—tail that exceeds 200 bytes"
+	actionResponse := strings.Repeat("b", 498) + "—tail that exceeds 500 bytes"
+	got := GoalReviewPrompt(
+		store.Goal{Title: "t"},
+		[]store.GoalEvent{{Kind: "progress", Body: timelineBody}},
+		nil, nil, nil, nil,
+		GoalActionItems{
+			Responded: []store.GoalActionItem{{
+				Title:    "Confirm",
+				Status:   store.GoalActionDone,
+				Response: actionResponse,
+			}},
+		},
+	)
+	if !utf8.ValidString(got) {
+		t.Fatalf("GoalReviewPrompt emitted invalid UTF-8:\n%q", got)
+	}
+	wantTimeline := strings.Repeat("a", 198) + "…"
+	if !strings.Contains(got, wantTimeline) {
+		t.Fatalf("timeline entry not rune-truncated at 200 bytes:\n%s", got)
+	}
+	wantResponse := strings.Repeat("b", 498) + "…"
+	if !strings.Contains(got, wantResponse) {
+		t.Fatalf("action item response not rune-truncated at 500 bytes:\n%s", got)
 	}
 }
