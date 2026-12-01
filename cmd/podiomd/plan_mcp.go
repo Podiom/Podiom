@@ -33,6 +33,7 @@ func newPlanMCPCmd() *cobra.Command {
 
 func runPlanMCP(ctx context.Context, addr, sessionID, turnID string, in io.Reader, out io.Writer) error {
 	scanner := bufio.NewScanner(in)
+	scanner.Buffer(make([]byte, 0, 64*1024), stdioMCPBufferMax)
 	enc := json.NewEncoder(out)
 	for scanner.Scan() {
 		if ctx.Err() != nil {
