@@ -37,6 +37,7 @@ func newPermissionMCPCmd() *cobra.Command {
 
 func runPermissionMCP(ctx context.Context, addr, turnID string, timeout time.Duration, in io.Reader, out io.Writer) error {
 	scanner := bufio.NewScanner(in)
+	scanner.Buffer(make([]byte, 0, 64*1024), stdioMCPBufferMax)
 	enc := json.NewEncoder(out)
 	for scanner.Scan() {
 		if ctx.Err() != nil {
