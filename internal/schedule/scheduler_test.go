@@ -732,6 +732,122 @@ func TestUpdateRejectsBadPatchWithoutTouchingTheFile(t *testing.T) {
 // finished. The scheduler reads the answer after RunScheduled has drained the turn's
 // events, so this covers the third of the three completion producers.
 func TestScheduleSuccessNotifiesWithTheAgentsAnswer(t *testing.T) {
+	fake := adapter.NewFake()
+	fake.Responses = []string{"## Summary\nSummarised eleven events; two need a decision."}
+	s, dir := newScheduleNotificationTestScheduler(t, fake)
+	writeSchedule(t, dir, "morning.md", `---
+agent: jared
+cron: "0 7 * * *"
+run_permission: preapproved
+enabled: true
+---
+Summarise the calendar.
+`)
+
+	run, err := s.RunNow(context.Background(), "morning")
+	if err != nil {
+		t.Fatalf("run now: %v", err)
+	}
+	if run.Status != store.RunSuccess {
+		t.Fatalf("run status = %q, want success (%q)", run.Status, run.Error)
+	}
+
+	row := waitForScheduleNotification(t, s.store, notify.TypeScheduleSucceeded)
+	want := "Summary Summarised eleven events; two need a decision."
+	if row.Body != want {
+		t.Errorf("body = %q, want the agent's closing words %q", row.Body, want)
+	}
+}
+
+func TestScheduleEmptyTurnReportsOutcome(t *testing.T) {
+	const profile = "private-profile"
+	for _, tt := range []struct {
+		name       string
+		events     []adapter.Event
+		status     store.RunStatus
+		goalStatus store.GoalRunStatus
+		notice     string
+	}{
+		{"signed out", []adapter.Event{{Kind: adapter.EventAuthRequired}}, store.RunError, store.GoalRunFailed, notify.TypeScheduleFailed},
+		{"no work", []adapter.Event{{Kind: adapter.EventTurnDone}}, store.RunSuccess, store.GoalRunSucceeded, notify.TypeScheduleSucceeded},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx := context.Background()
+			fake := adapter.NewFake()
+			fake.Script = tt.events
+			s, dir := newScheduleNotificationTestScheduler(t, fake, config.Profile{
+				Name: profile, Provider: config.ProviderClaude, ConfigDir: t.TempDir(),
+			})
+			goal, err := s.core.CreateGoal(ctx, store.Goal{Title: "Check the calendar", LeadAgent: "jared"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			writeSchedule(t, dir, "morning.md", `---
+agent: jared
+cron: "0 7 * * *"
+provider: claude
+profile: `+profile+`
+model: sonnet
+effort: medium
+enabled: true
+goal_id: `+goal.ID+`
+---
+Summarise the calendar.
+`)
+
+			run, err := s.RunNow(ctx, "morning")
+			if run.Status != tt.status || (err != nil) != (tt.status == store.RunError) {
+				t.Fatalf("run status = %q, error = %v, want %q", run.Status, err, tt.status)
+			}
+			if answer := s.core.TurnAnswer(ctx, run.SessionID); answer != "" {
+				t.Fatalf("empty turn answer = %q", answer)
+			}
+			runs, err := s.core.ListGoalRuns(ctx, goal.ID, 1)
+			if err != nil || len(runs) != 1 || runs[0].Status != tt.goalStatus {
+				t.Fatalf("goal runs = %+v, error = %v, want one %q run", runs, err, tt.goalStatus)
+			}
+			row := waitForScheduleNotification(t, s.store, tt.notice)
+			if tt.status == store.RunSuccess {
+				return
+			}
+			for _, detail := range []string{run.Error, row.Body} {
+				if !strings.Contains(detail, "signed out") || strings.Contains(detail, profile) {
+					t.Errorf("failure detail = %q, want generic sign-in guidance", detail)
+				}
+			}
+			history, err := s.core.History(ctx, run.SessionID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.ContainsFunc(history, func(msg store.Message) bool {
+				return msg.Kind == store.KindError && strings.Contains(msg.Content, profile)
+			}) {
+				t.Error("schedule transcript is missing the account-specific diagnostic")
+			}
+
+			// A reply in the completed schedule's session is an attended turn.
+			events, err := s.core.StreamTurn(ctx, run.SessionID, "Try again.", core.TurnOptions{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var auth *core.AuthRequired
+			for event := range events {
+				switch event.Kind {
+				case adapter.EventAuthRequired:
+					auth = event.AuthRequired
+				case "error":
+					t.Errorf("attended turn emitted an extra terminal error: %q", event.Content)
+				}
+			}
+			if auth == nil || auth.Profile != profile {
+				t.Errorf("attended sign-in event = %+v, want profile %q", auth, profile)
+			}
+		})
+	}
+}
+
+func newScheduleNotificationTestScheduler(t *testing.T, fake *adapter.Fake, profiles ...config.Profile) (*Scheduler, string) {
+	t.Helper()
 	ctx := context.Background()
 	home := t.TempDir()
 	paths := config.NewPaths(home)
@@ -745,15 +861,13 @@ func TestScheduleSuccessNotifiesWithTheAgentsAnswer(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open store: %v", err)
 	}
-	defer db.Close()
+	t.Cleanup(func() { _ = db.Close() })
 
 	engine := notify.New(notify.Options{Store: db})
-	defer engine.Close()
+	t.Cleanup(engine.Close)
 
-	fake := adapter.NewFake()
-	fake.Responses = []string{"## Summary\nSummarised eleven events; two need a decision."}
 	coreSvc, err := core.New(core.Options{
-		Paths: paths, Store: db, Adapter: fake,
+		Paths: paths, Store: db, Adapter: fake, Profiles: profiles,
 		DisableBackgroundWork: true, Notifications: engine,
 	})
 	if err != nil {
@@ -763,30 +877,8 @@ func TestScheduleSuccessNotifiesWithTheAgentsAnswer(t *testing.T) {
 		t.Fatalf("create agent: %v", err)
 	}
 	s := New(Options{Dir: paths.SchedulesDir, Core: coreSvc, Store: db, Notifications: engine})
-	defer s.Stop()
-
-	writeSchedule(t, paths.SchedulesDir, "morning.md", `---
-agent: jared
-cron: "0 7 * * *"
-run_permission: preapproved
-enabled: true
----
-Summarise the calendar.
-`)
-
-	run, err := s.RunNow(ctx, "morning")
-	if err != nil {
-		t.Fatalf("run now: %v", err)
-	}
-	if run.Status != store.RunSuccess {
-		t.Fatalf("run status = %q, want success (%q)", run.Status, run.Error)
-	}
-
-	row := waitForScheduleNotification(t, db, notify.TypeScheduleSucceeded)
-	want := "Summary Summarised eleven events; two need a decision."
-	if row.Body != want {
-		t.Errorf("body = %q, want the agent's closing words %q", row.Body, want)
-	}
+	t.Cleanup(s.Stop)
+	return s, paths.SchedulesDir
 }
 
 // waitForScheduleNotification polls for a stored notification of a type. The engine's

@@ -520,7 +520,8 @@ type turnOutput struct {
 	reasoning string
 	// flushed reports whether any segment was already persisted mid-turn, so a
 	// turn whose whole output was flushed is not mistaken for an empty one.
-	flushed bool
+	flushed      bool
+	authRequired bool
 	// plan is the plan a provider's native plan mode produced this turn, if
 	// any. A plan turn legitimately produces none — the model may still be
 	// exploring or may have asked a clarifying question instead.
@@ -787,6 +788,13 @@ func (c *Core) StreamTurn(ctx context.Context, sessionID, userMessage string, op
 			}
 			duration := time.Since(startedAt)
 			if output.assistant == "" && output.reasoning == "" && !output.flushed {
+				if opts.Unattended && current.Origin == store.OriginSchedule && output.authRequired {
+					runError = "The account behind this scheduled run is signed out. Sign in from Settings, then rerun the schedule."
+					runLog.Warn("turn failed", "stage", "auth", "provider", string(current.Provider), podiomlog.DurationMS("duration_ms", duration))
+					// The auth event already stored the transcript diagnostic.
+					_ = sendTurnEvent(ctx, streamOut, TurnEvent{Kind: "error", Content: runError})
+					return
+				}
 				runStatus = store.GoalRunSucceeded
 				runError = ""
 				runLog.Info("turn finished", "provider", string(current.Provider), "reply_bytes", 0, "fallbacks", fallbacks, podiomlog.DurationMS("duration_ms", duration))
@@ -1306,7 +1314,7 @@ func (c *Core) consumeAdapterEvents(ctx context.Context, streamOut chan<- TurnEv
 	// at most one assistant segment left, but a turn can end on several reasoning
 	// segments, so those are joined rather than overwritten.
 	result := func() turnOutput {
-		out := turnOutput{flushed: flushed, plan: plan}
+		out := turnOutput{flushed: flushed, authRequired: authNotified, plan: plan}
 		var reasoning []string
 		for _, seg := range segments {
 			if seg.stored || strings.TrimSpace(seg.text.String()) == "" {
