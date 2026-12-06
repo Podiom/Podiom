@@ -144,7 +144,8 @@ func splitGitHubID(id string) (owner, repo, path string, err error) {
 }
 
 func normalizeScheme(raw string) string {
-	if strings.HasPrefix(raw, "http://") || strings.HasPrefix(raw, "https://") {
+	lower := strings.ToLower(raw)
+	if strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://") {
 		return raw
 	}
 	return "https://" + raw
