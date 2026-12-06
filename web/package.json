@@ -34,7 +34,7 @@
     "@capacitor/core": "8.5.0",
     "@capacitor/keyboard": "8.0.5",
     "@capacitor/status-bar": "8.0.3",
-    "dompurify": "3.4.17",
+    "dompurify": "3.5.0",
     "marked": "18.0.5"
   }
 }
