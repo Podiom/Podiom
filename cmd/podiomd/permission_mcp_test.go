@@ -182,6 +182,46 @@ func TestForwardPermissionRoutesAskUserQuestionToUserInput(t *testing.T) {
 	}
 }
 
+func TestRunPermissionMCPAnswersRequestLargerThan64KB(t *testing.T) {
+	srv := &http.Server{
+		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_ = json.NewEncoder(w).Encode(adapter.PermissionDecision{Behavior: "allow"})
+		}),
+	}
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	go func() { _ = srv.Serve(ln) }()
+	defer srv.Shutdown(context.Background())
+
+	for _, tc := range []struct {
+		name string
+		size int
+	}{
+		{name: "over 64KB", size: 100 * 1024},
+		{name: "short line", size: 16},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			big := strings.Repeat("x", tc.size)
+			raw, _ := json.Marshal(map[string]any{
+				"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+				"params": map[string]any{
+					"name":      "permission_prompt",
+					"arguments": map[string]any{"tool_name": "Write", "input": map[string]any{"content": big}},
+				},
+			})
+			var out strings.Builder
+			if err := runPermissionMCP(context.Background(), ln.Addr().String(), "turn-1", time.Second, strings.NewReader(string(raw)+"\n"), &out); err != nil {
+				t.Fatalf("runPermissionMCP: %v", err)
+			}
+			if out.Len() == 0 {
+				t.Fatalf("no response written for %s request line", tc.name)
+			}
+		})
+	}
+}
+
 func TestForwardPermissionFormatsAskUserQuestionMultiSelect(t *testing.T) {
 	srv := &http.Server{
 		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
