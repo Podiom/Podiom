@@ -243,7 +243,7 @@ func Render(p CreateParams) string {
 	if p.Every != "" {
 		b.WriteString("every: " + p.Every + "\n")
 	} else if p.Cron != "" {
-		b.WriteString("cron: " + p.Cron + "\n")
+		b.WriteString("cron: " + strconv.Quote(p.Cron) + "\n")
 	}
 	if p.Webhook {
 		b.WriteString("webhook: true\n")

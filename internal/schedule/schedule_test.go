@@ -53,6 +53,33 @@ Summarise today's calendar.
 	}
 }
 
+func TestRenderCronRoundTrip(t *testing.T) {
+	for _, spec := range []string{"0 6 * * *", "*/15 * * * *", "* * * * *", "@daily"} {
+		t.Run(spec, func(t *testing.T) {
+			p := CreateParams{Name: "cadence", Agent: "jared", Cron: spec, Body: "Check the calendar."}
+			sched, err := parseBytes("cadence.md", []byte(Render(p)))
+			if err != nil {
+				t.Fatalf("parse rendered cron %q: %v", spec, err)
+			}
+			if got := sched.CronSpec(); got != spec {
+				t.Errorf("CronSpec() = %q, want %q", got, spec)
+			}
+		})
+	}
+}
+
+func TestParseLegacyUnquotedCron(t *testing.T) {
+	const spec = "0 6 * * *"
+	raw := []byte("---\nagent: jared\ncron: " + spec + "\n---\nCheck the calendar.\n")
+	sched, err := parseBytes("legacy.md", raw)
+	if err != nil {
+		t.Fatalf("parse legacy schedule: %v", err)
+	}
+	if got := sched.CronSpec(); got != spec {
+		t.Errorf("CronSpec() = %q, want %q", got, spec)
+	}
+}
+
 func TestRenderIncludesRunTarget(t *testing.T) {
 	text := Render(CreateParams{
 		Name:     "nightly",
