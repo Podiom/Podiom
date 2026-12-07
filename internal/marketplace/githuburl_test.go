@@ -19,6 +19,7 @@ func TestParseGitHubURL(t *testing.T) {
 		{in: "https://github.com/owner/repo.git", owner: "owner", repo: "repo"},
 		{in: "HTTPS://github.com/owner/repo", owner: "owner", repo: "repo"},
 		{in: "Https://github.com/owner/repo", owner: "owner", repo: "repo"},
+		{in: "Https://github.com/owner/repo/tree/main/skills/hello", owner: "owner", repo: "repo", ref: "main", sub: "skills/hello"},
 		{in: "HTTP://github.com/owner/repo", owner: "owner", repo: "repo"},
 		{in: "github.community/owner/repo", wantErr: true},
 		{in: "https://github.community/owner/repo", wantErr: true},
