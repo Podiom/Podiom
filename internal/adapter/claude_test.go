@@ -985,3 +985,82 @@ func TestNonEmptyTools(t *testing.T) {
 		})
 	}
 }
+
+func TestClaudeToolSummary(t *testing.T) {
+	tests := []struct {
+		name  string
+		tool  string
+		input map[string]any
+		want  string
+	}{
+		{name: "Bash command", tool: "Bash", input: map[string]any{"command": "go test ./..."}, want: "go test ./..."},
+		{name: "Bash non-string command", tool: "Bash", input: map[string]any{"command": 42}, want: ""},
+		{name: "Bash nil input", tool: "Bash", input: nil, want: ""},
+		{name: "Write file_path", tool: "Write", input: map[string]any{"file_path": "/a/b.go"}, want: "/a/b.go"},
+		{name: "Edit file_path", tool: "Edit", input: map[string]any{"file_path": "/a/c.go"}, want: "/a/c.go"},
+		{name: "MultiEdit file_path", tool: "MultiEdit", input: map[string]any{"file_path": "/a/d.go"}, want: "/a/d.go"},
+		{name: "NotebookEdit prefers file_path over notebook_path", tool: "NotebookEdit", input: map[string]any{"file_path": "/a/nb.go", "notebook_path": "/a/nb.ipynb"}, want: "/a/nb.go"},
+		{name: "NotebookEdit notebook_path fallback", tool: "NotebookEdit", input: map[string]any{"notebook_path": "/a/nb.ipynb"}, want: "/a/nb.ipynb"},
+		{name: "Read path fallback", tool: "Read", input: map[string]any{"path": "/fallback"}, want: "/fallback"},
+		{name: "Read empty file_path short-circuits fallback", tool: "Read", input: map[string]any{"file_path": "", "path": "/fallback"}, want: ""},
+		{name: "WebFetch url", tool: "WebFetch", input: map[string]any{"url": "https://example.com"}, want: "https://example.com"},
+		{name: "WebFetch missing url", tool: "WebFetch", input: map[string]any{}, want: ""},
+		{name: "WebSearch query", tool: "WebSearch", input: map[string]any{"query": "golang table tests"}, want: "golang table tests"},
+		{name: "WebSearch missing query", tool: "WebSearch", input: map[string]any{}, want: ""},
+		{name: "Grep pattern", tool: "Grep", input: map[string]any{"pattern": "claudeToolSummary"}, want: "claudeToolSummary"},
+		{name: "Grep path only returns empty", tool: "Grep", input: map[string]any{"path": "internal/adapter"}, want: ""},
+		{name: "Glob pattern", tool: "Glob", input: map[string]any{"pattern": "*.go"}, want: "*.go"},
+		{name: "Glob prefers pattern over path", tool: "Glob", input: map[string]any{"pattern": "*.go", "path": "internal/adapter"}, want: "*.go"},
+		{name: "Glob path fallback", tool: "Glob", input: map[string]any{"path": "internal/adapter"}, want: "internal/adapter"},
+		{name: "Task description", tool: "Task", input: map[string]any{"description": "Run unit tests"}, want: "Run unit tests"},
+		{name: "Unknown tool", tool: "UnknownTool", input: map[string]any{"command": "ls"}, want: ""},
+		{name: "Lowercase tool name", tool: "bash", input: map[string]any{"command": "ls"}, want: ""},
+		{name: "Uppercase tool name", tool: "BASH", input: map[string]any{"command": "ls"}, want: ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := claudeToolSummary(tt.tool, tt.input)
+			if got != tt.want {
+				t.Errorf("claudeToolSummary(%q, %v) = %q, want %q", tt.tool, tt.input, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestInt64FromAny(t *testing.T) {
+	tests := []struct {
+		name  string
+		value any
+		want  int64
+	}{
+		{name: "Nil", value: nil, want: 0},
+		{name: "Float64 zero", value: float64(0), want: 0},
+		{name: "Float64 positive truncates", value: float64(42.9), want: 42},
+		{name: "Float64 negative truncates toward zero", value: float64(-3.9), want: -3},
+		{name: "Int64 zero", value: int64(0), want: 0},
+		{name: "Int64 positive", value: int64(1234567890123), want: 1234567890123},
+		{name: "Int64 negative", value: int64(-99), want: -99},
+		{name: "Int zero", value: int(0), want: 0},
+		{name: "Int positive", value: int(7), want: 7},
+		{name: "Int negative", value: int(-7), want: -7},
+		{name: "JSON number positive", value: json.Number("42"), want: 42},
+		{name: "JSON number negative", value: json.Number("-17"), want: -17},
+		{name: "JSON number zero", value: json.Number("0"), want: 0},
+		{name: "JSON number float returns zero", value: json.Number("12.7"), want: 0},
+		{name: "JSON number invalid returns zero", value: json.Number("abc"), want: 0},
+		{name: "JSON number empty returns zero", value: json.Number(""), want: 0},
+		{name: "Int32 unsupported", value: int32(5), want: 0},
+		{name: "Uint64 unsupported", value: uint64(5), want: 0},
+		{name: "Float32 unsupported", value: float32(5.5), want: 0},
+		{name: "String unsupported", value: "5", want: 0},
+		{name: "Bool unsupported", value: true, want: 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := int64FromAny(tt.value)
+			if got != tt.want {
+				t.Errorf("int64FromAny(%#v) = %d, want %d", tt.value, got, tt.want)
+			}
+		})
+	}
+}
