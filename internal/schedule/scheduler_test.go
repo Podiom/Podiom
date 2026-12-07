@@ -948,3 +948,34 @@ func TestWithWebhookPayloadKeepsValidUTF8(t *testing.T) {
 		t.Fatalf("short payload changed: %q", short)
 	}
 }
+
+func TestStatusAndUpdateFindScheduleByListedName(t *testing.T) {
+	ctx := context.Background()
+	s, _, _, cleanup := newTestScheduler(t)
+	defer cleanup()
+
+	// A hand-authored file keeps its filename casing: List reports "Weekly-Report".
+	if err := os.MkdirAll(s.dir, 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	writeSchedule(t, s.dir, "Weekly-Report.md", "---\nagent: jared\ncron: \"0 3 * * *\"\nrun_permission: preapproved\nenabled: true\n---\n\nwrite the weekly report\n")
+	if _, err := s.Status(ctx, "Weekly-Report"); err != nil {
+		t.Fatalf("status Weekly-Report: %v", err)
+	}
+	parked := false
+	if _, err := s.Update(ctx, "Weekly-Report", UpdateParams{Enabled: &parked}); err != nil {
+		t.Fatalf("update Weekly-Report: %v", err)
+	}
+
+	// A schedule created from a human title is filed under its slug, and the
+	// title is still the name callers use to reach it.
+	if _, err := s.Create(ctx, CreateParams{Name: "My Schedule", Agent: "jared", Cron: "0 7 * * *", Body: "Summarise the calendar."}); err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	if _, err := s.Status(ctx, "My Schedule"); err != nil {
+		t.Fatalf("status My Schedule: %v", err)
+	}
+	if _, err := s.Update(ctx, "My Schedule", UpdateParams{Enabled: &parked}); err != nil {
+		t.Fatalf("update My Schedule: %v", err)
+	}
+}
