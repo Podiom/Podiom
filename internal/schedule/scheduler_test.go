@@ -556,9 +556,6 @@ func TestPickupDueGoalReviews(t *testing.T) {
 	}
 }
 
-// A schedule created for a goal records the goal's project in the file, for the
-// same reason it records run_permission: yolo — the workspace its runs will use
-// should be visible on disk, not only derived at fire time.
 func TestCreatePersistsWildcardCron(t *testing.T) {
 	const spec = "*/15 * * * *"
 	s, _, _, cleanup := newTestScheduler(t)
@@ -579,6 +576,9 @@ func TestCreatePersistsWildcardCron(t *testing.T) {
 	}
 }
 
+// A schedule created for a goal records the goal's project in the file, for the
+// same reason it records run_permission: yolo — the workspace its runs will use
+// should be visible on disk, not only derived at fire time.
 func TestCreateStampsGoalProject(t *testing.T) {
 	ctx := context.Background()
 	s, coreSvc, _, cleanup := newTestScheduler(t)
