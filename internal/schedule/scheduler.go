@@ -824,7 +824,7 @@ func (s *Scheduler) Create(ctx context.Context, p CreateParams) (Status, error) 
 
 // Status returns one schedule's full state, including its body and recent runs.
 func (s *Scheduler) Status(ctx context.Context, name string) (Status, error) {
-	name = Slug(name)
+	name = strings.TrimSpace(name)
 	if name == "" {
 		return Status{}, fmt.Errorf("schedule name is required")
 	}
@@ -832,9 +832,13 @@ func (s *Scheduler) Status(ctx context.Context, name string) (Status, error) {
 	if err != nil {
 		return Status{}, err
 	}
-	for _, st := range statuses {
-		if st.Name == name {
-			return st, nil
+	// Match the name as listed first (hand-written files keep their casing),
+	// then the slug a title-created schedule was filed under.
+	for _, want := range []string{name, Slug(name)} {
+		for _, st := range statuses {
+			if st.Name == want {
+				return st, nil
+			}
 		}
 	}
 	return Status{}, fmt.Errorf("schedule %q not found", name)
@@ -850,11 +854,19 @@ func (s *Scheduler) Status(ctx context.Context, name string) (Status, error) {
 // with a broken one.
 func (s *Scheduler) Update(ctx context.Context, name string, p UpdateParams) (Status, error) {
 	started := time.Now()
-	name = Slug(name)
+	name = strings.TrimSpace(name)
 	if name == "" {
 		return Status{}, fmt.Errorf("schedule name is required")
 	}
-	path := s.pathFor(name)
+	// Try the name as listed first (hand-written files keep their casing), then
+	// the slug a title-created schedule was filed under. A raw name is only a
+	// file stem if it has no path separators.
+	path := s.pathFor(Slug(name))
+	if !strings.ContainsAny(name, `/\`) {
+		if _, err := os.Stat(s.pathFor(name)); err == nil {
+			path = s.pathFor(name)
+		}
+	}
 	current, err := Parse(path)
 	if err != nil {
 		if os.IsNotExist(err) {
