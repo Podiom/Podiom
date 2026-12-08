@@ -162,3 +162,88 @@ server:
 		t.Fatalf("profiles after remove = %+v", cfg.Profiles)
 	}
 }
+
+// profileNodeEqual decides whether a profile already in config.yaml matches
+// the one being written; a wrong true means an edit is silently skipped. The
+// cases below pin every reject path (issue #392).
+func TestProfileNodeEqual(t *testing.T) {
+	parse := func(literal string) *yaml.Node {
+		var doc yaml.Node
+		if err := yaml.Unmarshal([]byte(literal), &doc); err != nil {
+			t.Fatalf("parse %q: %v", literal, err)
+		}
+		return doc.Content[0]
+	}
+
+	claude := Profile{Name: "work", Provider: "claude", ConfigDir: "/auth/claude"}
+	codex := Profile{Name: "lab", Provider: "codex", HomeDir: "/auth/codex"}
+
+	tests := []struct {
+		name    string
+		literal string
+		profile Profile
+		want    bool
+	}{
+		{
+			name:    "non-mapping node is rejected",
+			literal: "- name: work",
+			profile: claude,
+			want:    false,
+		},
+		{
+			name:    "different name is rejected",
+			literal: "name: personal\nprovider: claude\nconfig_dir: /auth/claude",
+			profile: claude,
+			want:    false,
+		},
+		{
+			name:    "different provider is rejected",
+			literal: "name: work\nprovider: codex\nhome_dir: /auth/claude",
+			profile: claude,
+			want:    false,
+		},
+		{
+			name:    "unknown provider is rejected",
+			literal: "name: work\nprovider: mystery\nconfig_dir: /auth/claude",
+			profile: Profile{Name: "work", Provider: "mystery", ConfigDir: "/auth/claude"},
+			want:    false,
+		},
+		{
+			name:    "claude profile carrying home_dir too is rejected",
+			literal: "name: work\nprovider: claude\nconfig_dir: /auth/claude\nhome_dir: /auth/codex",
+			profile: claude,
+			want:    false,
+		},
+		{
+			name:    "codex profile carrying config_dir too is rejected",
+			literal: "name: lab\nprovider: codex\nhome_dir: /auth/codex\nconfig_dir: /auth/claude",
+			profile: codex,
+			want:    false,
+		},
+		{
+			name:    "own directory key mismatch is rejected",
+			literal: "name: work\nprovider: claude\nconfig_dir: /auth/other",
+			profile: claude,
+			want:    false,
+		},
+		{
+			name:    "matching claude profile compares equal",
+			literal: "name: work\nprovider: claude\nconfig_dir: /auth/claude",
+			profile: claude,
+			want:    true,
+		},
+		{
+			name:    "matching codex profile compares equal",
+			literal: "name: lab\nprovider: codex\nhome_dir: /auth/codex",
+			profile: codex,
+			want:    true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := profileNodeEqual(parse(tt.literal), tt.profile); got != tt.want {
+				t.Fatalf("profileNodeEqual(%q, %+v) = %v, want %v", tt.literal, tt.profile, got, tt.want)
+			}
+		})
+	}
+}
