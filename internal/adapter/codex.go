@@ -2764,7 +2764,7 @@ func firstRawString(fields map[string]json.RawMessage, keys ...string) string {
 			continue
 		}
 		var s string
-		if err := json.Unmarshal(raw, &s); err == nil {
+		if err := json.Unmarshal(raw, &s); err == nil && s != "" {
 			return s
 		}
 	}
