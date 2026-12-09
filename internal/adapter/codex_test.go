@@ -1979,3 +1979,74 @@ func TestCodexTokenUsageTotal(t *testing.T) {
 		})
 	}
 }
+
+func TestFirstRawString(t *testing.T) {
+	tests := []struct {
+		name   string
+		fields map[string]json.RawMessage
+		keys   []string
+		want   string
+	}{
+		{
+			name:   "nil fields",
+			fields: nil,
+			keys:   []string{"description", "reason"},
+			want:   "",
+		},
+		{
+			name:   "empty string shadows nothing",
+			fields: map[string]json.RawMessage{"description": json.RawMessage(`""`), "reason": json.RawMessage(`"Codex wants to run git push"`)},
+			keys:   []string{"description", "reason"},
+			want:   "Codex wants to run git push",
+		},
+		{
+			name:   "absent key falls back",
+			fields: map[string]json.RawMessage{"reason": json.RawMessage(`"fallback"`)},
+			keys:   []string{"description", "reason"},
+			want:   "fallback",
+		},
+		{
+			name:   "explicit null skipped",
+			fields: map[string]json.RawMessage{"description": json.RawMessage(`null`), "reason": json.RawMessage(`"after null"`)},
+			keys:   []string{"description", "reason"},
+			want:   "after null",
+		},
+		{
+			name:   "non-string value skipped",
+			fields: map[string]json.RawMessage{"description": json.RawMessage(`42`), "reason": json.RawMessage(`"after number"`)},
+			keys:   []string{"description", "reason"},
+			want:   "after number",
+		},
+		{
+			name:   "first non-empty string wins",
+			fields: map[string]json.RawMessage{"description": json.RawMessage(`"first"`), "reason": json.RawMessage(`"second"`)},
+			keys:   []string{"description", "reason"},
+			want:   "first",
+		},
+		{
+			name:   "all keys empty returns empty string",
+			fields: map[string]json.RawMessage{"description": json.RawMessage(`""`), "reason": json.RawMessage(`""`)},
+			keys:   []string{"description", "reason"},
+			want:   "",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := firstRawString(tt.fields, tt.keys...); got != tt.want {
+				t.Fatalf("firstRawString(%v, %v) = %q, want %q", tt.fields, tt.keys, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestCodexPermissionDescriptionSkipsEmptyDescription(t *testing.T) {
+	c := &codexClient{}
+	fields := map[string]json.RawMessage{
+		"description": json.RawMessage(`""`),
+		"reason":      json.RawMessage(`"Codex wants to run git push"`),
+	}
+	got := c.codexPermissionDescription("execCommandApproval", fields, "", "", "")
+	if got != "Codex wants to run git push" {
+		t.Fatalf("codexPermissionDescription = %q, want %q", got, "Codex wants to run git push")
+	}
+}
