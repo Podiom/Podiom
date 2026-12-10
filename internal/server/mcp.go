@@ -229,6 +229,7 @@ func addString(values []string, value string) []string {
 }
 
 func removeString(values []string, value string) []string {
+	value = strings.TrimSpace(value)
 	var out []string
 	for _, v := range values {
 		if v != value {
