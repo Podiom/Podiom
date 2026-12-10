@@ -110,3 +110,51 @@ func TestCleanAttachmentNameKeepsValidUTF8(t *testing.T) {
 		t.Fatalf("short name = %q, want café.png", short)
 	}
 }
+
+func TestCleanAttachmentNameSanitising(t *testing.T) {
+	tests := []struct {
+		name string
+		in   string
+		want string
+	}{
+		{
+			name: "strips directory prefix",
+			in:   "../../etc/passwd",
+			want: "passwd",
+		},
+		{
+			name: "strips directory prefix with surrounding whitespace",
+			in:   "  /var/tmp/report.pdf  ",
+			want: "report.pdf",
+		},
+		{
+			name: "removes control chars and DEL without replacement",
+			in:   "a\x00\x01\x1fb\x7fc.png",
+			want: "abc.png",
+		},
+		{
+			name: "truncates on rune boundary without splitting multibyte rune",
+			in:   strings.Repeat("a", 254) + "é.png",
+			want: strings.Repeat("a", 254),
+		},
+		{
+			name: "trims trailing space exposed by truncation",
+			in:   strings.Repeat("a", 254) + " b.png",
+			want: strings.Repeat("a", 254),
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := cleanAttachmentName(tt.in)
+			if !utf8.ValidString(got) {
+				t.Fatalf("cleanAttachmentName(%q) produced invalid UTF-8: %q", tt.in, got)
+			}
+			if len(got) > 255 {
+				t.Fatalf("cleanAttachmentName(%q) length = %d, want <= 255", tt.in, len(got))
+			}
+			if got != tt.want {
+				t.Fatalf("cleanAttachmentName(%q) = %q, want %q", tt.in, got, tt.want)
+			}
+		})
+	}
+}
