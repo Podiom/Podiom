@@ -189,3 +189,58 @@ func makeTarGz(t *testing.T, files map[string]string) []byte {
 type builderWriter struct{ b *strings.Builder }
 
 func (w *builderWriter) Write(p []byte) (int, error) { return w.b.Write(p) }
+
+func TestResolveInstallDir(t *testing.T) {
+	t.Run("relative override becomes absolute", func(t *testing.T) {
+		rel := filepath.Join("nested", "bin")
+		want, err := filepath.Abs(rel)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := ResolveInstallDir(rel)
+		if err != nil {
+			t.Fatalf("ResolveInstallDir(%q) error = %v", rel, err)
+		}
+		if !filepath.IsAbs(got) {
+			t.Fatalf("ResolveInstallDir(%q) = %q, want absolute path", rel, got)
+		}
+		if got != want {
+			t.Fatalf("ResolveInstallDir(%q) = %q, want %q", rel, got, want)
+		}
+	})
+
+	t.Run("absolute override is returned unchanged", func(t *testing.T) {
+		abs := filepath.Join(t.TempDir(), "bin")
+		got, err := ResolveInstallDir(abs)
+		if err != nil {
+			t.Fatalf("ResolveInstallDir(%q) error = %v", abs, err)
+		}
+		if got != abs {
+			t.Fatalf("ResolveInstallDir(%q) = %q, want %q", abs, got, abs)
+		}
+	})
+
+	t.Run("empty override returns executable directory", func(t *testing.T) {
+		exe, err := os.Executable()
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := ResolveInstallDir("")
+		if err != nil {
+			t.Fatalf("ResolveInstallDir(\"\") error = %v", err)
+		}
+		if got == exe {
+			t.Fatalf("ResolveInstallDir(\"\") = %q, want directory rather than executable path", got)
+		}
+		if want := filepath.Dir(exe); got != want {
+			t.Fatalf("ResolveInstallDir(\"\") = %q, want %q", got, want)
+		}
+		info, err := os.Stat(got)
+		if err != nil {
+			t.Fatalf("stat %q: %v", got, err)
+		}
+		if !info.IsDir() {
+			t.Fatalf("%q is not a directory", got)
+		}
+	})
+}
