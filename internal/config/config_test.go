@@ -570,3 +570,20 @@ func TestValidateProfileDir(t *testing.T) {
 		t.Errorf("validateProfileDir(validDir) = %v, want nil", err)
 	}
 }
+
+func TestAgentSoulTemplateReturnsCopy(t *testing.T) {
+	first := AgentSoulTemplate()
+	if len(first) == 0 {
+		t.Fatal("AgentSoulTemplate() returned empty slice")
+	}
+	originalFirstByte := first[0]
+	first[0] = ^originalFirstByte
+
+	second := AgentSoulTemplate()
+	if len(second) == 0 {
+		t.Fatal("second AgentSoulTemplate() call returned empty slice")
+	}
+	if !bytes.Equal(second, append([]byte{originalFirstByte}, first[1:]...)) {
+		t.Fatalf("mutating first AgentSoulTemplate() slice leaked into subsequent call")
+	}
+}
