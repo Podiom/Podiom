@@ -31,7 +31,7 @@ func TestRemoveString(t *testing.T) {
 		value  string
 		want   []string
 	}{
-		{"does not trim", []string{"gmail"}, " gmail ", []string{"gmail"}},
+		{"trims like addString", []string{"gmail"}, " gmail ", nil},
 		{"all entries removed", []string{"gmail", "gmail"}, "gmail", nil},
 	}
 	for _, tc := range cases {
