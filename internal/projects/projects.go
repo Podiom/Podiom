@@ -7,6 +7,7 @@ package projects
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -113,7 +114,8 @@ func normalizeGit(g *Git) *Git {
 	}
 	out := *g
 	out.Remote = strings.TrimSpace(out.Remote)
-	if strings.TrimSpace(out.DefaultBranch) == "" {
+	out.DefaultBranch = strings.TrimSpace(out.DefaultBranch)
+	if out.DefaultBranch == "" {
 		out.DefaultBranch = "main"
 	}
 	if out.Branching != BranchingPerTask {
@@ -122,10 +124,16 @@ func normalizeGit(g *Git) *Git {
 	if out.Commit != CommitAuto {
 		out.Commit = CommitAsk
 	}
-	if len(out.BranchPrefixes) == 0 {
-		out.BranchPrefixes = map[string]string{}
-		for kind, prefix := range defaultBranchPrefixes {
-			out.BranchPrefixes[kind] = prefix
+	prefixes := g.BranchPrefixes
+	if len(prefixes) == 0 {
+		prefixes = defaultBranchPrefixes
+	}
+	out.BranchPrefixes = make(map[string]string, len(prefixes))
+	for _, key := range slices.Sorted(maps.Keys(prefixes)) {
+		kind := strings.ToLower(strings.TrimSpace(key))
+		// Prefer an exact key over aliases. Sorting keeps ties stable.
+		if _, exists := out.BranchPrefixes[kind]; !exists || key == kind {
+			out.BranchPrefixes[kind] = prefixes[key]
 		}
 	}
 	return &out
