@@ -85,6 +85,30 @@ func TestVerifyChecksum(t *testing.T) {
 	}
 }
 
+func TestVerifyChecksumBinaryMode(t *testing.T) {
+	dir := t.TempDir()
+	archive := filepath.Join(dir, "podiom_linux_amd64.tar.gz")
+	data := []byte("archive")
+	if err := os.WriteFile(archive, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256(data)
+	sums := filepath.Join(dir, "SHA256SUMS")
+	write := func(hash string) {
+		if err := os.WriteFile(sums, []byte(fmt.Sprintf("%s *podiom_linux_amd64.tar.gz\n", hash)), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(fmt.Sprintf("%x", sum))
+	if err := VerifyChecksum("podiom_linux_amd64.tar.gz", archive, sums); err != nil {
+		t.Fatal(err)
+	}
+	write(strings.Repeat("0", 64))
+	if err := VerifyChecksum("podiom_linux_amd64.tar.gz", archive, sums); err == nil {
+		t.Fatal("wrong hash in binary-mode line should fail")
+	}
+}
+
 func TestApplyFromFakeReleaseServer(t *testing.T) {
 	archive := makeTarGz(t, map[string]string{
 		"podiom":  "new podiom",
