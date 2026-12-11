@@ -311,7 +311,9 @@ func VerifyChecksum(assetName, archivePath, sumsPath string) error {
 	expected := ""
 	for _, line := range strings.Split(string(raw), "\n") {
 		fields := strings.Fields(line)
-		if len(fields) >= 2 && fields[1] == assetName {
+		// sha256sum -b (binary mode) marks the name with a leading '*'.
+		// It is a mode marker, not part of the file name.
+		if len(fields) >= 2 && strings.TrimPrefix(fields[1], "*") == assetName {
 			expected = strings.ToLower(fields[0])
 			break
 		}
