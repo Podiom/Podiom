@@ -311,7 +311,7 @@ func VerifyChecksum(assetName, archivePath, sumsPath string) error {
 	expected := ""
 	for _, line := range strings.Split(string(raw), "\n") {
 		fields := strings.Fields(line)
-		if len(fields) >= 2 && fields[1] == assetName {
+		if len(fields) >= 2 && strings.TrimPrefix(fields[1], "*") == assetName {
 			expected = strings.ToLower(fields[0])
 			break
 		}
