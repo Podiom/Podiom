@@ -30,6 +30,10 @@ describe("carryChatTarget", () => {
     const parked: ChatTarget = { sessionId: "s1", seed: "run it" };
     expect(carryChatTarget(parked, "s1", true)).toEqual({ ...parked, permission: true });
     expect(carryChatTarget(null, "s1", true)).toEqual({ sessionId: "s1", permission: true });
+    expect(carryChatTarget({ sessionId: "s1", permission: false }, "s1", true)).toEqual({
+      sessionId: "s1",
+      permission: true,
+    });
   });
 
   it("leaves permission unset when the hash does not ask for it", () => {
@@ -37,6 +41,10 @@ describe("carryChatTarget", () => {
     // must not re-open the approval dock.
     expect(carryChatTarget(null, "s1", false)).toEqual({ sessionId: "s1" });
     expect(carryChatTarget({ sessionId: "s1", seed: "run it" }, "s1")).toEqual({
+      sessionId: "s1",
+      seed: "run it",
+    });
+    expect(carryChatTarget({ sessionId: "s1", seed: "run it", permission: true }, "s1")).toEqual({
       sessionId: "s1",
       seed: "run it",
     });
