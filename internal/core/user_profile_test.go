@@ -241,3 +241,22 @@ func TestCleanUserProfileMarkdown(t *testing.T) {
 		t.Fatalf("blank input should stay blank: %q", got)
 	}
 }
+
+// TestCleanUserProfileMarkdownKeepsOwnFence pins the invariant that only an
+// unpaired trailing fence is chat wrapping: a profile whose last block is a
+// fenced code block must keep its closing fence.
+func TestCleanUserProfileMarkdownKeepsOwnFence(t *testing.T) {
+	owned := "# About the user\n\nRuns this daily:\n\n```bash\nls -la\n```"
+	if got := CleanUserProfileMarkdown(owned); got != owned+"\n" {
+		t.Fatalf("closing fence of an owned code block stripped: %q", got)
+	}
+	wrapped := "```markdown\n" + owned + "\n```"
+	if got := CleanUserProfileMarkdown(wrapped); got != owned+"\n" {
+		t.Fatalf("wrapper around an owned fenced block not cleaned: %q", got)
+	}
+	headless := "Runs this daily:\n\n```bash\nls -la\n```"
+	want := "# About the user\n\nRuns this daily:\n\n```bash\nls -la\n```\n"
+	if got := CleanUserProfileMarkdown(headless); got != want {
+		t.Fatalf("closing fence without a heading stripped: %q", got)
+	}
+}

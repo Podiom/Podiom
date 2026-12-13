@@ -200,23 +200,34 @@ const userProfileHeading = "# About the user"
 // CleanUserProfileMarkdown removes common chat wrapping from generated profile
 // markdown and guarantees the document starts with the expected heading.
 func CleanUserProfileMarkdown(raw string) string {
-	// Strip wrapping fence lines before dropping the preamble: a preamble like
-	// "Here you go:\n```markdown\n# About the user…" carries its opening fence
-	// inside the preamble, and only stripping the trailing fence first keeps the
-	// closing "```" from dangling at the end of the sliced document.
-	lines := strings.Split(strings.TrimSpace(raw), "\n")
+	s := strings.TrimSpace(raw)
+	if idx := strings.Index(s, userProfileHeading); idx > 0 {
+		// Drop any preamble the model added before the document proper. An
+		// opening wrapper fence that sits in the preamble goes with it.
+		s = s[idx:]
+	}
+	lines := strings.Split(s, "\n")
 	if len(lines) > 0 && strings.HasPrefix(strings.TrimSpace(lines[0]), "```") {
 		lines = lines[1:]
 	}
-	if len(lines) > 0 && strings.HasPrefix(strings.TrimSpace(lines[len(lines)-1]), "```") {
+	// A trailing fence only wraps the document when it is unpaired; a profile
+	// whose last block is a fenced code block keeps its closing fence.
+	if len(lines) > 0 && strings.HasPrefix(strings.TrimSpace(lines[len(lines)-1]), "```") && fenceLines(lines)%2 == 1 {
 		lines = lines[:len(lines)-1]
 	}
-	s := strings.TrimSpace(strings.Join(lines, "\n"))
-	if idx := strings.Index(s, userProfileHeading); idx > 0 {
-		// Drop any preamble the model added before the document proper.
-		s = s[idx:]
-	} else if idx < 0 && s != "" {
+	s = strings.TrimSpace(strings.Join(lines, "\n"))
+	if s != "" && !strings.HasPrefix(s, userProfileHeading) {
 		s = userProfileHeading + "\n\n" + s
 	}
-	return strings.TrimSpace(s) + "\n"
+	return s + "\n"
+}
+
+func fenceLines(lines []string) int {
+	n := 0
+	for _, line := range lines {
+		if strings.HasPrefix(strings.TrimSpace(line), "```") {
+			n++
+		}
+	}
+	return n
 }
