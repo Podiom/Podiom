@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -283,7 +284,7 @@ func (s *Service) refFor(registry, id string) (SkillRef, error) {
 // decorate cross-references the lockfile to fill Installed/UpdateAvailable on
 // each row (FR-20). Failures to read the lockfile are non-fatal.
 func (s *Service) decorate(res SearchResult) SearchResult {
-	res.Results = s.decorateRows(res.Results)
+	res.Results = s.decorateRows(slices.Clone(res.Results))
 	if res.Warnings == nil {
 		res.Warnings = []string{}
 	}
@@ -300,10 +301,10 @@ func (s *Service) decorateRows(rows []SkillSummary) []SkillSummary {
 		byKey[dedupKey(SkillRef{Owner: e.Owner, Repo: e.Repo, Path: e.Path})] = e
 	}
 	for i := range rows {
-		if e, ok := byKey[dedupKey(rows[i].Ref)]; ok {
-			rows[i].Installed = true
-			rows[i].UpdateAvailable = rows[i].Ref.SHA != "" && rows[i].Ref.SHA != e.SHA
-		}
+		row := &rows[i]
+		e, installed := byKey[dedupKey(row.Ref)]
+		row.Installed = installed
+		row.UpdateAvailable = installed && row.Ref.SHA != "" && row.Ref.SHA != e.SHA
 	}
 	return rows
 }
