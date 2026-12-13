@@ -26,7 +26,14 @@ describe("extractWorkspaceFileLinks", () => {
 
 describe("workspaceFileIDFromHref", () => {
   it("accepts a same-origin workspace-file href", () => {
-    expect(workspaceFileIDFromHref(`api/workspace-files/${ID}`)).toBe(ID);
+    expect(workspaceFileIDFromHref(`api/workspace-files/${ID}`)).toBe(LOWER_ID);
+  });
+
+  it("returns the same id as extractWorkspaceFileLinks for the same uppercase UUID", () => {
+    const href = `api/workspace-files/${ID}`;
+    const [link] = extractWorkspaceFileLinks(`[workspace file](${href})`);
+    expect(link.id).toBe(LOWER_ID);
+    expect(workspaceFileIDFromHref(href)).toBe(link.id);
   });
 
   it.each([`api/workspace-files/${ID}?download=1`, `api/workspace-files/${ID}#preview`, `https://example.com/app/api/workspace-files/${ID}`])("rejects %s", (href) => {

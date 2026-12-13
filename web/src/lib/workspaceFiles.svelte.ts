@@ -41,7 +41,7 @@ export function workspaceFileIDFromHref(href: string): string | null {
     if (url.search || url.hash || url.origin !== base.origin || !url.pathname.startsWith(base.pathname)) return null;
     const relative = url.pathname.slice(base.pathname.length);
     const match = relative.match(/^api\/workspace-files\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i);
-    return match?.[1] ?? null;
+    return match?.[1]?.toLowerCase() ?? null;
   } catch {
     return null;
   }
