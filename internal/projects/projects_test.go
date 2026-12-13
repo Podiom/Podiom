@@ -103,3 +103,25 @@ func TestLedgerReadsLegacyRepoValues(t *testing.T) {
 		t.Fatalf("object repo not decoded: %+v", list[2].Repo)
 	}
 }
+
+func TestBranchForNormalizesGitConfig(t *testing.T) {
+	tests := []struct {
+		name string
+		git  Git
+		want string
+	}{
+		{"trim direct branch", Git{DefaultBranch: "  stable  "}, "stable"},
+		{"default blank branch", Git{DefaultBranch: " \t "}, "main"},
+		{"normalize prefix key", Git{Branching: BranchingPerTask, BranchPrefixes: map[string]string{" Feature ": "feat/"}}, "feat/add-login"},
+		{"default prefixes", Git{Branching: BranchingPerTask}, "feature/add-login"},
+		{"canonical prefix wins", Git{Branching: BranchingPerTask, BranchPrefixes: map[string]string{" Feature ": "alias/", "feature": "feat/"}}, "feat/add-login"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tt.git.Enabled = true
+			if got := tt.git.BranchFor(" Feature ", "add login"); got != tt.want {
+				t.Errorf("BranchFor() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
