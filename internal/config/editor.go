@@ -55,14 +55,7 @@ func setGlobal(root *yaml.Node, g Global) bool {
 	if doc.Kind != yaml.MappingNode {
 		return false
 	}
-	global := mappingChild(doc, "global")
-	if global == nil {
-		global = &yaml.Node{Kind: yaml.MappingNode}
-		doc.Content = append(doc.Content,
-			&yaml.Node{Kind: yaml.ScalarNode, Value: "global"},
-			global,
-		)
-	}
+	global := ensureChildMapping(doc, "global")
 
 	changed := false
 	changed = setScalarChild(global, "provider", string(g.Provider)) || changed
@@ -102,15 +95,11 @@ func setVoice(root *yaml.Node, v Voice) bool {
 		return false
 	}
 	voice := mappingChild(doc, "voice")
-	if voice == nil {
+	if voice == nil || voice.Kind != yaml.MappingNode {
 		if v.OpenAIAPIKey == "" {
 			return false
 		}
-		voice = &yaml.Node{Kind: yaml.MappingNode}
-		doc.Content = append(doc.Content,
-			&yaml.Node{Kind: yaml.ScalarNode, Value: "voice"},
-			voice,
-		)
+		voice = ensureChildMapping(doc, "voice")
 	}
 
 	changed := setScalarChild(voice, "openai_api_key", v.OpenAIAPIKey)
@@ -118,6 +107,23 @@ func setVoice(root *yaml.Node, v Voice) bool {
 		changed = removeMappingChild(doc, "voice") || changed
 	}
 	return changed
+}
+
+// ensureChildMapping creates a section or replaces a non-mapping value in place.
+func ensureChildMapping(doc *yaml.Node, key string) *yaml.Node {
+	node := mappingChild(doc, key)
+	if node == nil {
+		node = &yaml.Node{Kind: yaml.MappingNode}
+		doc.Content = append(doc.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: key}, node)
+	} else if node.Kind != yaml.MappingNode {
+		*node = yaml.Node{
+			Kind:        yaml.MappingNode,
+			HeadComment: node.HeadComment,
+			LineComment: node.LineComment,
+			FootComment: node.FootComment,
+		}
+	}
+	return node
 }
 
 // removeMappingChild deletes key (and its value) from a mapping node.
