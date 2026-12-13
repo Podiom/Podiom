@@ -999,3 +999,46 @@ func TestStatusAndUpdateFindScheduleByListedName(t *testing.T) {
 		t.Fatalf("update My Schedule: %v", err)
 	}
 }
+
+func TestRunNowAndDeleteFindScheduleByListedName(t *testing.T) {
+	for _, name := range []string{"Morning Digest", "morning-digest"} {
+		t.Run(name, func(t *testing.T) {
+			ctx := context.Background()
+			s, c, _, cleanup := newTestScheduler(t)
+			defer cleanup()
+			const stem = "morning-digest"
+			if _, err := s.Create(ctx, CreateParams{
+				Name: "Morning Digest", Agent: "jared", Cron: "0 7 * * *",
+				RunPermission: "preapproved", Body: "Summarise the calendar.",
+			}); err != nil {
+				t.Fatalf("create: %v", err)
+			}
+			if _, err := s.Status(ctx, name); err != nil {
+				t.Fatalf("status: %v", err)
+			}
+			parked := false
+			if _, err := s.Update(ctx, name, UpdateParams{Enabled: &parked}); err != nil {
+				t.Fatalf("update: %v", err)
+			}
+			if _, err := s.RunNow(ctx, name); err != nil {
+				t.Errorf("run now: %v", err)
+				// Seed history via the established slug path to test Delete independently.
+				if _, err := s.RunNow(ctx, stem); err != nil {
+					t.Fatalf("run now by slug: %v", err)
+				}
+			}
+			if runs, err := c.Store().ListScheduleRuns(ctx, stem, 10); err != nil || len(runs) != 1 {
+				t.Fatalf("expected one run under %q: %v, %v", stem, runs, err)
+			}
+			if err := s.Delete(ctx, name); err != nil {
+				t.Fatalf("delete: %v", err)
+			}
+			if _, err := s.Status(ctx, stem); err == nil {
+				t.Fatal("deleted schedule still has status")
+			}
+			if runs, err := c.Store().ListScheduleRuns(ctx, stem, 10); err != nil || len(runs) != 0 {
+				t.Fatalf("expected no run history under %q: %v, %v", stem, runs, err)
+			}
+		})
+	}
+}

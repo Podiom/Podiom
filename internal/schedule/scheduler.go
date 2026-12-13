@@ -376,11 +376,12 @@ func (s *Scheduler) nextRun(name string) *time.Time {
 func (s *Scheduler) RunNow(ctx context.Context, name string) (store.ScheduleRun, error) {
 	s.log.Info("schedule manual run requested", "event", "schedule", "schedule", name, "trigger", store.TriggerManual)
 	s.Sync()
-	if _, err := os.Stat(s.pathFor(name)); err != nil {
+	stem := s.resolveStem(strings.TrimSpace(name))
+	if _, err := os.Stat(s.pathFor(stem)); err != nil {
 		s.log.Warn("schedule manual run failed", "event", "schedule", "schedule", name, "trigger", store.TriggerManual, podiomlog.ErrorAttr(err))
 		return store.ScheduleRun{}, fmt.Errorf("schedule %q not found", name)
 	}
-	return s.run(ctx, name, store.TriggerManual)
+	return s.run(ctx, stem, store.TriggerManual)
 }
 
 // ErrWebhookUnauthorized means the caller did not present the schedule's
@@ -650,7 +651,8 @@ func withWebhookPayload(body, payload string) string {
 func (s *Scheduler) Delete(ctx context.Context, name string) error {
 	started := time.Now()
 	s.log.Info("schedule delete requested", "event", "schedule", "schedule", name)
-	path := s.pathFor(name)
+	stem := s.resolveStem(strings.TrimSpace(name))
+	path := s.pathFor(stem)
 	if _, err := os.Stat(path); err != nil {
 		if os.IsNotExist(err) {
 			s.log.Warn("schedule delete failed", "event", "schedule", "schedule", name, podiomlog.ErrorAttr(err))
@@ -664,7 +666,7 @@ func (s *Scheduler) Delete(ctx context.Context, name string) error {
 		return fmt.Errorf("delete schedule %q: %w", name, err)
 	}
 	s.Sync()
-	if err := s.store.DeleteScheduleRuns(ctx, name); err != nil {
+	if err := s.store.DeleteScheduleRuns(ctx, stem); err != nil {
 		s.log.Warn("schedule delete failed", "event", "schedule", "schedule", name, "stage", "delete_runs", podiomlog.ErrorAttr(err))
 		return err
 	}
@@ -674,6 +676,16 @@ func (s *Scheduler) Delete(ctx context.Context, name string) error {
 
 func (s *Scheduler) pathFor(name string) string {
 	return filepath.Join(s.dir, name+".md")
+}
+
+// resolveStem prefers the listed filename stem, then the slug used by Create.
+func (s *Scheduler) resolveStem(name string) string {
+	if !strings.ContainsAny(name, `/\`) {
+		if _, err := os.Stat(s.pathFor(name)); err == nil {
+			return name
+		}
+	}
+	return Slug(name)
 }
 
 // CreateParams describes a new schedule file to author.
@@ -858,15 +870,7 @@ func (s *Scheduler) Update(ctx context.Context, name string, p UpdateParams) (St
 	if name == "" {
 		return Status{}, fmt.Errorf("schedule name is required")
 	}
-	// Try the name as listed first (hand-written files keep their casing), then
-	// the slug a title-created schedule was filed under. A raw name is only a
-	// file stem if it has no path separators.
-	path := s.pathFor(Slug(name))
-	if !strings.ContainsAny(name, `/\`) {
-		if _, err := os.Stat(s.pathFor(name)); err == nil {
-			path = s.pathFor(name)
-		}
-	}
+	path := s.pathFor(s.resolveStem(name))
 	current, err := Parse(path)
 	if err != nil {
 		if os.IsNotExist(err) {
