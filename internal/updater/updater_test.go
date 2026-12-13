@@ -85,6 +85,45 @@ func TestVerifyChecksum(t *testing.T) {
 	}
 }
 
+func TestVerifyChecksumSumsFormats(t *testing.T) {
+	const asset = "podiom_linux_amd64.tar.gz"
+	data := []byte("archive")
+	good := fmt.Sprintf("%x", sha256.Sum256(data))
+	bad := fmt.Sprintf("%x", sha256.Sum256([]byte("other")))
+
+	cases := []struct {
+		name    string
+		sums    string
+		asset   string
+		wantErr bool
+	}{
+		{name: "binary mode", sums: good + " *" + asset + "\n", asset: asset},
+		{name: "text mode", sums: good + "  " + asset + "\n", asset: asset},
+		{name: "binary mode wrong hash", sums: bad + " *" + asset + "\n", asset: asset, wantErr: true},
+		{name: "binary mode missing asset", sums: good + " *" + asset + "\n", asset: "missing.tar.gz", wantErr: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			archive := filepath.Join(dir, asset)
+			if err := os.WriteFile(archive, data, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			sums := filepath.Join(dir, "SHA256SUMS")
+			if err := os.WriteFile(sums, []byte(tc.sums), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			err := VerifyChecksum(tc.asset, archive, sums)
+			if tc.wantErr && err == nil {
+				t.Fatal("expected an error")
+			}
+			if !tc.wantErr && err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+		})
+	}
+}
+
 func TestApplyFromFakeReleaseServer(t *testing.T) {
 	archive := makeTarGz(t, map[string]string{
 		"podiom":  "new podiom",
