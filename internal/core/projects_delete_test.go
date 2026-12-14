@@ -75,3 +75,48 @@ func TestDeleteProjectMissing(t *testing.T) {
 		t.Fatal("expected error deleting unknown project")
 	}
 }
+
+func TestGoalLeadSessionSurvivesProjectDeletion(t *testing.T) {
+	ctx := context.Background()
+	c, _, cleanup := newScheduledTestCore(t)
+	defer cleanup()
+	if _, err := c.CreateAgent(ctx, CreateAgentRequest{Name: "lead", Provider: config.ProviderClaude}); err != nil {
+		t.Fatal(err)
+	}
+	for _, existing := range []bool{false, true} {
+		name := "new"
+		if existing {
+			name = "existing"
+		}
+		t.Run(name, func(t *testing.T) {
+			project, err := c.CreateProject(ctx, projects.Project{ID: name, Name: name})
+			if err != nil {
+				t.Fatal(err)
+			}
+			goal, err := c.CreateGoal(ctx, store.Goal{Title: name, LeadAgent: "lead", ProjectID: project.ID})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var prior store.Session
+			if existing {
+				prior, goal, err = c.ensureGoalLeadSession(ctx, goal)
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			if _, err := c.DeleteProject(ctx, project.ID); err != nil {
+				t.Fatal(err)
+			}
+			got, _, err := c.ensureGoalLeadSession(ctx, goal)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.ID == "" || got.ProjectID != "" || got.InheritedProjectID != "" {
+				t.Fatalf("lead session ID = %q; project = %q; inherited project = %q", got.ID, got.ProjectID, got.InheritedProjectID)
+			}
+			if existing && got.ID != prior.ID {
+				t.Fatalf("lead session ID changed: %q to %q", prior.ID, got.ID)
+			}
+		})
+	}
+}

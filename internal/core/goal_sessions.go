@@ -340,6 +340,7 @@ func (c *Core) runGoalSession(ctx context.Context, goal store.Goal, kind store.G
 // conversation for the current lead. An agent handoff creates a replacement;
 // project/target changes safely rebind the existing canonical conversation.
 func (c *Core) ensureGoalLeadSession(ctx context.Context, goal store.Goal) (store.Session, store.Goal, error) {
+	projectID := c.goalProjectID(goal)
 	var sess store.Session
 	if goal.LeadSessionID != "" {
 		candidate, err := c.store.GetSession(ctx, goal.LeadSessionID)
@@ -357,7 +358,7 @@ func (c *Core) ensureGoalLeadSession(ctx context.Context, goal store.Goal) (stor
 			Effort:         goal.Effort,
 			PermissionMode: config.PermissionYolo,
 			GoalID:         goal.ID,
-			ProjectID:      goal.ProjectID,
+			ProjectID:      projectID,
 		})
 		if err != nil {
 			return store.Session{}, goal, err
@@ -373,8 +374,8 @@ func (c *Core) ensureGoalLeadSession(ctx context.Context, goal store.Goal) (stor
 		}
 		goal = updated
 	}
-	if sess.InheritedProjectID != goal.ProjectID {
-		updated, err := c.store.UpdateSessionGoalBinding(ctx, sess.ID, sess.AgentName, goal.ProjectID)
+	if sess.InheritedProjectID != projectID {
+		updated, err := c.store.UpdateSessionGoalBinding(ctx, sess.ID, sess.AgentName, projectID)
 		if err != nil {
 			return store.Session{}, goal, err
 		}
