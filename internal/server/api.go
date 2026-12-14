@@ -936,10 +936,12 @@ func (s *Server) handleChat(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	if !sawDone && !sawError && ctx.Err() == nil {
-		s.markRoadmapSessionFinished(ctx, session.ID)
+	if !sawDone {
+		if !sawError && ctx.Err() == nil {
+			s.markRoadmapSessionFinished(ctx, session.ID)
+		}
+		writeStreamEvent(enc, flusher, streamEvent{Type: "done"})
 	}
-	writeStreamEvent(enc, flusher, streamEvent{Type: "done"})
 }
 
 func (s *Server) handleUserInputDecision(w http.ResponseWriter, r *http.Request) {
