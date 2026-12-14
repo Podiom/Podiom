@@ -55,12 +55,16 @@ func (c *Core) AnalyzeProjectRepo(ctx context.Context, id, agentName string) (pr
 	}
 
 	patch := projects.ProjectPatch{
-		Name:  &payload.Name,
-		Stack: &payload.Stack,
-		Notes: &payload.Notes,
+		Name: &payload.Name,
 	}
 	if payload.Description != "" {
 		patch.Description = &payload.Description
+	}
+	if len(payload.Stack) > 0 {
+		patch.Stack = &payload.Stack
+	}
+	if payload.Notes != "" {
+		patch.Notes = &payload.Notes
 	}
 	return c.UpdateProject(ctx, id, patch)
 }

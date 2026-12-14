@@ -92,6 +92,61 @@ func TestAnalyzeProjectRepoParsesFencedJSONAndPreservesFallbackDescription(t *te
 	}
 }
 
+func TestAnalyzeProjectRepoPreservesMetadataMissingFromAnalysis(t *testing.T) {
+	tests := []struct {
+		name     string
+		response string
+	}{
+		{"omitted", `{"name":"Updated project"}`},
+		{"null", `{"name":"Updated project","stack":null,"notes":null}`},
+		{"empty", `{"name":"Updated project","stack":[],"notes":""}`},
+		{"blank", `{"name":"Updated project","stack":[" ","\t"],"notes":" \n\t "}`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx := context.Background()
+			c, fake, cleanup := newScheduledTestCore(t)
+			defer cleanup()
+			fake.Responses = []string{tt.response}
+
+			if _, err := c.CreateAgent(ctx, CreateAgentRequest{Name: "analyst", Provider: config.ProviderClaude}); err != nil {
+				t.Fatalf("create agent: %v", err)
+			}
+			repo := projects.SnapshotRepo("acme", "demo", "https://github.com/acme/demo", "main", "main")
+			before, err := c.CreateProject(ctx, projects.Project{
+				ID: "demo", Name: "Original project", Description: "Curated description.",
+				Stack: []string{"Go", "SQLite"}, Notes: "Keep the release checklist.", Repo: &repo,
+			})
+			if err != nil {
+				t.Fatalf("create project: %v", err)
+			}
+
+			updated, err := c.AnalyzeProjectRepo(ctx, "demo", "analyst")
+			if err != nil {
+				t.Fatalf("analyze project: %v", err)
+			}
+			stored, err := c.GetProject(ctx, "demo")
+			if err != nil {
+				t.Fatalf("get project: %v", err)
+			}
+			for _, project := range []projects.Project{updated, stored} {
+				if project.Name != "Updated project" {
+					t.Errorf("name = %q, want Updated project", project.Name)
+				}
+				if project.Description != before.Description {
+					t.Errorf("description = %q, want %q", project.Description, before.Description)
+				}
+				if !reflect.DeepEqual(project.Stack, before.Stack) {
+					t.Errorf("stack = %#v, want %#v", project.Stack, before.Stack)
+				}
+				if project.Notes != before.Notes {
+					t.Errorf("notes = %q, want %q", project.Notes, before.Notes)
+				}
+			}
+		})
+	}
+}
+
 func TestAnalyzeProjectRepoGarbageLeavesProjectUnchanged(t *testing.T) {
 	ctx := context.Background()
 	c, fake, cleanup := newScheduledTestCore(t)
