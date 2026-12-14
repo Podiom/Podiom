@@ -55,6 +55,67 @@ func TestSearch_MergesAndDedups(t *testing.T) {
 	}
 }
 
+func TestSearch_CachedResultReflectsUninstall(t *testing.T) {
+	svc := newBareService(t)
+	ref := SkillRef{Owner: "acme", Repo: "repo", Path: "skills/x", SHA: "new"}
+	src := newFakeSource(RegistrySkillsMP)
+	searchCalls := 0
+	src.searchFn = func(string) ([]SkillSummary, error) {
+		searchCalls++
+		return []SkillSummary{{ID: "acme/repo/skills/x", Registry: RegistrySkillsMP, Name: "x", Ref: ref}}, nil
+	}
+	svc.withSources(src)
+	if err := svc.lock.Put(LockEntry{
+		Name: "x", Registry: RegistrySkillsMP, Owner: ref.Owner, Repo: ref.Repo, Path: ref.Path, SHA: "old",
+	}); err != nil {
+		t.Fatalf("put lock entry: %v", err)
+	}
+
+	search := func() []SkillSummary {
+		t.Helper()
+		res, err := svc.Search(context.Background(), "x", "", "", 1)
+		if err != nil || len(res.Results) != 1 {
+			t.Fatalf("search: got %+v, %v; want one result", res, err)
+		}
+		return res.Results
+	}
+	first := search()
+	if row := first[0]; !row.Installed || !row.UpdateAvailable {
+		t.Fatalf("initial search: got installed=%t, update available=%t; want both true", row.Installed, row.UpdateAvailable)
+	}
+	cached := search()
+	if row := cached[0]; !row.Installed || !row.UpdateAvailable {
+		t.Fatalf("cached search: got installed=%t, update available=%t; want both true", row.Installed, row.UpdateAvailable)
+	}
+
+	if err := svc.Uninstall("x"); err != nil {
+		t.Fatalf("uninstall: %v", err)
+	}
+	if row := search()[0]; row.Installed || row.UpdateAvailable {
+		t.Errorf("cached search after uninstall: got installed=%t, update available=%t; want both false", row.Installed, row.UpdateAvailable)
+	}
+	if searchCalls != 1 {
+		t.Errorf("source searched %d times, want 1", searchCalls)
+	}
+	if row := first[0]; !row.Installed || !row.UpdateAvailable {
+		t.Errorf("initial result changed: got installed=%t, update available=%t", row.Installed, row.UpdateAvailable)
+	}
+	if row := cached[0]; !row.Installed || !row.UpdateAvailable {
+		t.Errorf("previous cached result changed: got installed=%t, update available=%t", row.Installed, row.UpdateAvailable)
+	}
+}
+
+func TestDecorateRows_ClearsFlagsForMissingEntry(t *testing.T) {
+	svc := newBareService(t)
+	rows := svc.decorateRows([]SkillSummary{{
+		Ref:       SkillRef{Owner: "acme", Repo: "repo", Path: "skills/x", SHA: "new"},
+		Installed: true, UpdateAvailable: true,
+	}})
+	if row := rows[0]; row.Installed || row.UpdateAvailable {
+		t.Errorf("got installed=%t, update available=%t; want both false", row.Installed, row.UpdateAvailable)
+	}
+}
+
 func TestSearch_DegradesGracefully(t *testing.T) {
 	svc := newBareService(t)
 	good := newFakeSource(RegistrySkillsMP)
