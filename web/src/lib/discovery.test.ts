@@ -33,6 +33,13 @@ describe("addressFor", () => {
     );
   });
 
+  it.each(["fd00::1", "[fd00::1]"])("renders IPv6 host %s with one pair of brackets", (host) => {
+    const address = addressFor({ name: "Podiom", host, port: 8787 });
+    expect(address).toBe("http://[fd00::1]:8787");
+    expect(new URL(address).hostname).toBe("[fd00::1]");
+    expect(new URL(address).port).toBe("8787");
+  });
+
   it("renders a .local hostname the same way", () => {
     expect(addressFor({ name: "Podiom", host: "podiom-server.local", port: 8787 })).toBe(
       "http://podiom-server.local:8787",

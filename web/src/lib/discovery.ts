@@ -54,5 +54,7 @@ export async function discover(timeoutMs = DISCOVER_TIMEOUT_MS): Promise<Discove
 // addressFor renders a discovered instance as the address the user would have
 // typed, so selecting one fills the same field by the same rules.
 export function addressFor(instance: DiscoveredInstance): string {
-  return `http://${instance.host}:${instance.port}`;
+  const { host, port } = instance;
+  const authorityHost = host.includes(":") && !host.startsWith("[") ? `[${host}]` : host;
+  return `http://${authorityHost}:${port}`;
 }
