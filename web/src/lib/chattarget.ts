@@ -28,13 +28,15 @@ export interface ChatTarget {
 // only when it names the same session the hash does, so a seed meant for one conversation
 // can never leak into another.
 //
-// `permission` comes from the URL rather than from the parked target, so it is merged on
-// top instead of being taken from whichever side won.
+// `permission` is taken from the argument only; a permission on the parked target is
+// dropped, so an ordinary visit to a session never re-opens its approval dock.
 export function carryChatTarget(
   pending: ChatTarget | null,
   sessionId: string,
   permission = false,
 ): ChatTarget {
   const base = pending?.sessionId === sessionId ? pending : { sessionId };
-  return permission ? { ...base, permission: true } : base;
+  const target: ChatTarget = { ...base };
+  delete target.permission;
+  return permission ? { ...target, permission: true } : target;
 }
