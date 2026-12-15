@@ -74,6 +74,9 @@ func (b *permissionBroker) sessionForTurn(turnID string) (string, bool) {
 }
 
 func (b *permissionBroker) RequestPermission(ctx context.Context, req adapter.PermissionRequest, timeout time.Duration) (adapter.PermissionDecision, error) {
+	if timeout <= 0 {
+		timeout = defaultHTTPPermissionTimeout
+	}
 	decisionCh := make(chan adapter.PermissionDecision, 1)
 	b.mu.Lock()
 	b.pending[req.ID] = decisionCh
