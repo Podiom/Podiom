@@ -2121,6 +2121,7 @@ func codexRateLimited(params json.RawMessage) bool {
 	lower := strings.ToLower(string(params))
 	return strings.Contains(lower, "rate limit") ||
 		strings.Contains(lower, "rate_limit") ||
+		strings.Contains(lower, "usage limit") ||
 		strings.Contains(lower, "usage_limit") ||
 		strings.Contains(lower, "usagelimit") ||
 		strings.Contains(lower, "too many requests") ||

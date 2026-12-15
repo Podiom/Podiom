@@ -567,8 +567,26 @@ func TestCodexRateStatusAndLimitParsing(t *testing.T) {
 	if status.Windows[1].Key != "secondary" || status.Windows[1].WindowSeconds != 10080*60 {
 		t.Errorf("secondary window = %+v", status.Windows[1])
 	}
-	if !codexRateLimited(json.RawMessage(`{"error":{"message":"usage_limit_exceeded"}}`)) {
-		t.Fatal("expected usage limit to be detected")
+}
+
+func TestCodexRateLimited(t *testing.T) {
+	tests := []struct {
+		name string
+		raw  string
+		want bool
+	}{
+		{"prose", `{"error":{"message":"You've hit your usage limit. Try again later."}}`, true},
+		{"underscore", `{"error":{"message":"usage_limit_exceeded"}}`, true},
+		{"compact", `{"error":{"message":"usageLimitExceeded"}}`, true},
+		{"status code", `{"error":{"code":429,"message":"slow down"}}`, true},
+		{"unrelated number", `{"error":{"message":"Could not load turn 429."}}`, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := codexRateLimited(json.RawMessage(tt.raw)); got != tt.want {
+				t.Errorf("codexRateLimited(%s) = %v, want %v", tt.raw, got, tt.want)
+			}
+		})
 	}
 }
 
