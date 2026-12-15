@@ -38,6 +38,9 @@ Keep it to three lines.
   like `6h`, `30m`, `90s`), not both. `webhook:` is independent of the cadence —
   a schedule can be clock-driven, webhook-driven, or both. A webhook-only file
   has no cadence at all and reports no next-run time.
+  After a daemon restart, an enabled `every:` schedule uses its latest recorded run to
+  keep its next slot. If one or more intervals elapsed, it runs once shortly after
+  startup and then resumes its normal interval. Never-run schedules start as usual.
 - `enabled` defaults to `false` when omitted — set `enabled: true` to let a
   routine fire. A disabled file is kept and listed but never fires automatically.
 - `goal_id` links this schedule back to a goal (see `goals.md`): the lead

@@ -90,7 +90,7 @@ func New(opts Options) *Scheduler {
 // resyncing of the schedules directory.
 func (s *Scheduler) Start() {
 	s.log.Info("scheduler started", "event", "schedule", "dir", s.dir)
-	s.Sync()
+	s.syncSchedules(true)
 	s.cron.Start()
 	go s.resyncLoop()
 }
@@ -177,6 +177,10 @@ func (s *Scheduler) pickupDueGoalReviews(ctx context.Context) {
 // schedules directory: new or changed enabled files are (re)registered, and
 // disabled or removed files are unregistered so they no longer fire (R7.2a).
 func (s *Scheduler) Sync() {
+	s.syncSchedules(false)
+}
+
+func (s *Scheduler) syncSchedules(resume bool) {
 	started := time.Now()
 	s.log.Info("schedule scan started", "event", "schedule", "dir", s.dir)
 	schedules, parseErrs, err := ScanDir(s.dir)
@@ -222,12 +226,20 @@ func (s *Scheduler) Sync() {
 			continue
 		}
 		jobName := name
-		entryID, err := s.cron.AddFunc(spec, func() { s.fire(jobName) })
+		var timing cron.Schedule
+		if resume && sc.Every != "" {
+			timing = s.resumeInterval(name, sc.Every)
+		}
+		var err error
+		if timing == nil {
+			timing, err = cron.ParseStandard(spec)
+		}
 		if err != nil {
 			s.parseErrs[name] = fmt.Errorf("invalid schedule timing %q: %w", spec, err)
 			s.log.Warn("schedule job registration failed", "event", "schedule", "schedule", name, "spec", spec, podiomlog.ErrorAttr(err))
 			continue
 		}
+		entryID := s.cron.Schedule(timing, cron.FuncJob(func() { s.fire(jobName) }))
 		s.jobs[name] = &job{spec: spec, entryID: entryID}
 		registered++
 		s.log.Info("schedule job registered", "event", "schedule", "schedule", name, "spec", spec, "agent", sc.Agent)
