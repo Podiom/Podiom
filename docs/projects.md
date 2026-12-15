@@ -73,6 +73,10 @@ then materializes a working copy (cloned, or `git init`'d in place) that the
 agent operates on with plain `git`, and applies the project's branching policy
 through `podiom_start_work`. See [git.md](git.md).
 
+Re-analyzing a connected repository only replaces its description, stack, or
+notes when the model returns a non-empty value for that field. Missing or blank
+values preserve existing project metadata, including hand-written notes.
+
 ### Connecting GitHub
 
 Podiom uses the official public GitHub App and GitHub's device authorization
