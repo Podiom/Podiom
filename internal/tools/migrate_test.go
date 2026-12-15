@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -127,5 +128,34 @@ func TestMigrateKeepsExistingToolsetEntries(t *testing.T) {
 	list, _ := List(toolset)
 	if len(list) != 1 || list[0].Version != "1.0" || list[0].NeedsReinstall {
 		t.Fatalf("toolset = %+v, want the existing install untouched", list)
+	}
+}
+
+func TestMigrateContinuesPastCorruptManifests(t *testing.T) {
+	toolset, agents := t.TempDir(), t.TempDir()
+	first := writeLegacyManifest(t, agents, "atlas", nil)
+	second := writeLegacyManifest(t, agents, "nova", nil)
+	for _, path := range []string{first, second} {
+		if err := os.WriteFile(path, []byte("{bad"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	healthy := writeLegacyManifest(t, agents, "zen", []ManifestEntry{{Tool: "ruff", Installer: "uv"}})
+
+	for run := 0; run < 2; run++ {
+		leftovers, err := Migrate(toolset, agents)
+		if err == nil || !strings.Contains(err.Error(), first) || !strings.Contains(err.Error(), second) {
+			t.Errorf("run %d: expected both corrupt manifests in error, got %v", run, err)
+		}
+		if run == 0 && (len(leftovers) != 1 || leftovers[0] != filepath.Dir(healthy)) {
+			t.Errorf("leftovers = %v, want only zen's tools", leftovers)
+		}
+		if run == 1 && len(leftovers) != 0 {
+			t.Errorf("unexpected leftovers on retry: %v", leftovers)
+		}
+		entries, err := loadManifest(DirsFor(toolset))
+		if err != nil || len(entries) != 1 || entries[0].InstalledBy != "zen" || entries[0].Tool != "ruff" || !entries[0].NeedsReinstall {
+			t.Fatalf("run %d: migrated tools = %+v, error = %v", run, entries, err)
+		}
 	}
 }

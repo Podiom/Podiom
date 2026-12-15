@@ -41,6 +41,7 @@ func Migrate(toolsetRoot, agentsDir string) (leftovers []string, err error) {
 		have[e.Tool] = true
 	}
 
+	var failures []error
 	changed := false
 	for _, agent := range agents {
 		if !agent.IsDir() {
@@ -55,7 +56,8 @@ func Migrate(toolsetRoot, agentsDir string) (leftovers []string, err error) {
 		if lerr != nil {
 			// One unreadable manifest must not block the others, or the whole
 			// migration wedges on a single corrupted file.
-			return leftovers, lerr
+			failures = append(failures, lerr)
+			continue
 		}
 		for _, e := range entries {
 			if have[e.Tool] {
@@ -80,5 +82,5 @@ func Migrate(toolsetRoot, agentsDir string) (leftovers []string, err error) {
 			return leftovers, err
 		}
 	}
-	return leftovers, nil
+	return leftovers, errors.Join(failures...)
 }
