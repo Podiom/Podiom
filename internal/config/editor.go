@@ -21,7 +21,7 @@ func RemoveAgent(path, name string) error {
 // the YAML syntax tree so user comments and unrelated settings survive.
 func UpsertProfile(path string, profile Profile) error {
 	return editFile(path, func(root *yaml.Node) (bool, error) {
-		return upsertProfile(root, profile), nil
+		return upsertProfile(root, profile)
 	})
 }
 
@@ -291,13 +291,13 @@ func removeAgent(root *yaml.Node, name string) bool {
 	return false
 }
 
-func upsertProfile(root *yaml.Node, profile Profile) bool {
+func upsertProfile(root *yaml.Node, profile Profile) (bool, error) {
 	doc := root
 	if root.Kind == yaml.DocumentNode && len(root.Content) > 0 {
 		doc = root.Content[0]
 	}
 	if doc.Kind != yaml.MappingNode {
-		return false
+		return false, nil
 	}
 	profiles := mappingChild(doc, "profiles")
 	if profiles == nil {
@@ -306,9 +306,18 @@ func upsertProfile(root *yaml.Node, profile Profile) bool {
 			&yaml.Node{Kind: yaml.ScalarNode, Value: "profiles"},
 			profiles,
 		)
-	}
-	if profiles.Kind != yaml.SequenceNode {
-		return false
+	} else if profiles.Kind != yaml.SequenceNode {
+		// Refuse to overwrite entries we would silently discard.
+		if profiles.Kind == yaml.MappingNode && len(profiles.Content) > 0 {
+			return false, fmt.Errorf("config profiles: is a mapping with entries; convert it to a list before adding a profile")
+		}
+		// A bare or scalar `profiles:` is replaced in place, keeping its comments.
+		*profiles = yaml.Node{
+			Kind:        yaml.SequenceNode,
+			HeadComment: profiles.HeadComment,
+			LineComment: profiles.LineComment,
+			FootComment: profiles.FootComment,
+		}
 	}
 	next := profileNode(profile)
 	for i, entry := range profiles.Content {
@@ -316,13 +325,13 @@ func upsertProfile(root *yaml.Node, profile Profile) bool {
 			continue
 		}
 		if profileNodeEqual(entry, profile) {
-			return false
+			return false, nil
 		}
 		profiles.Content[i] = next
-		return true
+		return true, nil
 	}
 	profiles.Content = append(profiles.Content, next)
-	return true
+	return true, nil
 }
 
 func removeProfile(root *yaml.Node, name string) bool {
