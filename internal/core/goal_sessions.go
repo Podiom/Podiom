@@ -244,6 +244,9 @@ func writeAnsweredQuestions(b *strings.Builder, answers []store.AgentQuestion) {
 		for _, item := range q.Questions {
 			prompt := strings.TrimSpace(item.Question)
 			if prompt == "" {
+				prompt = strings.TrimSpace(item.Header)
+			}
+			if prompt == "" {
 				continue
 			}
 			ans := strings.Join(q.Answers[item.ID], ", ")

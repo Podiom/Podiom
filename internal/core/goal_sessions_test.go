@@ -570,3 +570,27 @@ func TestGoalReviewPromptTruncatesAtRuneBoundary(t *testing.T) {
 		t.Fatalf("action item response not rune-truncated at 500 bytes:\n%s", got)
 	}
 }
+
+func TestGoalReviewPromptCarriesHeaderOnlyAnswer(t *testing.T) {
+	answers := []store.AgentQuestion{{
+		Questions: []store.AgentQuestionItem{
+			{ID: "header-only", Header: "  Pick a report format  ", Question: " \t "},
+			{ID: "question", Header: "Secondary heading", Question: "Which page size?"},
+			{ID: "blank", Header: " ", Question: "\t"},
+		},
+		Answers: map[string][]string{
+			"header-only": {"PDF"},
+			"question":    {"A4"},
+			"blank":       {"should not be rendered"},
+		},
+	}}
+	prompt := GoalReviewPrompt(store.Goal{}, nil, nil, nil, nil, answers, GoalActionItems{})
+	for _, want := range []string{"- Q: Pick a report format\n  A: PDF\n", "- Q: Which page size?\n  A: A4\n"} {
+		if !strings.Contains(prompt, want) {
+			t.Errorf("review prompt is missing %q", want)
+		}
+	}
+	if strings.Contains(prompt, "Secondary heading") || strings.Contains(prompt, "should not be rendered") {
+		t.Error("review prompt included a secondary heading or an unlabeled answer")
+	}
+}
