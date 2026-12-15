@@ -16,8 +16,7 @@ import (
 func (c *Core) migrateAgentTools() {
 	leftovers, err := podiomtools.Migrate(c.paths.ToolsetDir, c.paths.AgentsDir)
 	if err != nil {
-		c.log.Warn("per-agent tool migration failed", "event", "toolset", "error", err)
-		return
+		c.log.Warn("per-agent tool migration did not complete", "event", "toolset", "error", err)
 	}
 	if len(leftovers) == 0 {
 		return

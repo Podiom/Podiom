@@ -126,7 +126,9 @@ The files are not moved: npm prefixes and uv environments record absolute paths
 and would break somewhere new. The install *spec* is what carries over, which
 is why restoring one is a single click or a single tool call. The old
 `agents/<name>/tools/` directories are left in place and their paths are logged
-once — nothing uses them any more, and you can delete them.
+once after their manifests have been migrated. Those logged directories are no
+longer used and you can delete them. If a manifest cannot be read, it stays in
+place and the daemon logs the error without stopping migration for other agents.
 
 `cli_tool` access requests still exist, but they now mean one thing only: a
 tool **you** must install host-wide. Approving one acknowledges it and shows

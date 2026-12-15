@@ -20,9 +20,10 @@ import (
 // install call — from the UI or from the agent that wants it — restores the
 // tool into the shared toolset.
 //
-// Removing the per-agent manifest is what makes this idempotent: a second
-// daemon start finds nothing to migrate.
-func Migrate(toolsetRoot, agentsDir string) (leftovers []string, err error) {
+// Only retire a per-agent manifest after its entries are saved in the shared
+// manifest. Unreadable sources are left in place and reported; other agents
+// can still migrate and are not retried next time.
+func Migrate(toolsetRoot, agentsDir string) ([]string, error) {
 	agents, err := os.ReadDir(agentsDir)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
@@ -42,6 +43,8 @@ func Migrate(toolsetRoot, agentsDir string) (leftovers []string, err error) {
 	}
 
 	changed := false
+	var migrated []Dirs
+	var failures []error
 	for _, agent := range agents {
 		if !agent.IsDir() {
 			continue
@@ -55,7 +58,8 @@ func Migrate(toolsetRoot, agentsDir string) (leftovers []string, err error) {
 		if lerr != nil {
 			// One unreadable manifest must not block the others, or the whole
 			// migration wedges on a single corrupted file.
-			return leftovers, lerr
+			failures = append(failures, lerr)
+			continue
 		}
 		for _, e := range entries {
 			if have[e.Tool] {
@@ -69,16 +73,22 @@ func Migrate(toolsetRoot, agentsDir string) (leftovers []string, err error) {
 			have[e.Tool] = true
 			changed = true
 		}
-		if rerr := os.Remove(legacy.Manifest); rerr != nil && !errors.Is(rerr, fs.ErrNotExist) {
-			return leftovers, fmt.Errorf("remove legacy manifest %s: %w", legacy.Manifest, rerr)
-		}
-		leftovers = append(leftovers, legacyRoot)
+		migrated = append(migrated, legacy)
 	}
 
 	if changed {
 		if err := saveManifest(toolset, existing); err != nil {
-			return leftovers, err
+			return nil, errors.Join(append(failures, err)...)
 		}
 	}
-	return leftovers, nil
+
+	var leftovers []string
+	for _, legacy := range migrated {
+		if err := os.Remove(legacy.Manifest); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			failures = append(failures, fmt.Errorf("remove legacy manifest %s: %w", legacy.Manifest, err))
+			continue
+		}
+		leftovers = append(leftovers, legacy.Root)
+	}
+	return leftovers, errors.Join(failures...)
 }
