@@ -36,6 +36,25 @@ func TestPostLongJSONSendsGatewayToken(t *testing.T) {
 	}
 }
 
+func TestRunScheduleEscapesName(t *testing.T) {
+	for _, name := range []string{"report #2", "ready?", "100%"} {
+		t.Run(name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if want := "/api/schedules/" + name + "/run"; r.URL.Path != want {
+					t.Errorf("request path = %q, want %q", r.URL.Path, want)
+				}
+				_, _ = w.Write([]byte(`{}`))
+			}))
+			defer srv.Close()
+
+			c := New(strings.TrimPrefix(srv.URL, "http://"))
+			if _, err := c.RunSchedule(context.Background(), name); err != nil {
+				t.Fatalf("RunSchedule: %v", err)
+			}
+		})
+	}
+}
+
 func TestSharedHelpersMapDaemonUnreachable(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	addr := strings.TrimPrefix(srv.URL, "http://")
