@@ -231,7 +231,8 @@ func updateAvailable(current, latest string) bool {
 }
 
 func releaseNumber(v string) (int, bool) {
-	v = strings.TrimPrefix(strings.TrimSpace(v), "v0.1.")
+	v = strings.TrimPrefix(strings.TrimSpace(v), "v")
+	v = strings.TrimPrefix(v, "0.1.")
 	n, err := strconv.Atoi(v)
 	return n, err == nil
 }

@@ -37,6 +37,59 @@ func TestUnreleasedBuilds(t *testing.T) {
 	}
 }
 
+func TestReleaseNumber(t *testing.T) {
+	for _, tc := range []struct {
+		version string
+		want    int
+		ok      bool
+	}{
+		{version: "v0.1.12", want: 12, ok: true},
+		{version: "0.1.12", want: 12, ok: true},
+		{version: " 0.1.12 ", want: 12, ok: true},
+		{version: "12", want: 12, ok: true},
+		{version: "v12", want: 12, ok: true},
+		{version: "v0.1.12-dirty"},
+		{version: "dev"},
+	} {
+		t.Run(tc.version, func(t *testing.T) {
+			got, ok := releaseNumber(tc.version)
+			if got != tc.want || ok != tc.ok {
+				t.Fatalf("releaseNumber(%q) = (%d, %t), want (%d, %t)", tc.version, got, ok, tc.want, tc.ok)
+			}
+		})
+	}
+}
+
+func TestCheckComparesUnprefixedBuildVersions(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		current string
+		latest  string
+		want    bool
+	}{
+		{name: "same version", current: "0.1.12", latest: "v0.1.12"},
+		{name: "older release", current: "0.1.12", latest: "v0.1.9"},
+		{name: "newer release", current: "0.1.9", latest: "v0.1.12", want: true},
+		{name: "both bare", current: "0.1.12", latest: "0.1.9"},
+		{name: "bare release tag", current: "v0.1.12", latest: "0.1.12"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			archive := ArchiveName(tc.latest, "linux", "amd64")
+			srv := fakeReleaseServer(t, tc.latest, map[string][]byte{archive: []byte("archive")})
+			status, err := Check(context.Background(), Options{
+				CurrentVersion: tc.current, APIBase: srv.URL, GOOS: "linux", GOARCH: "amd64",
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if status.UpdateAvailable != tc.want || status.BlockingReason != "" {
+				t.Fatalf("Check(%q, %q) = updateAvailable %t, reason %q; want %t and no blocking reason",
+					tc.current, tc.latest, status.UpdateAvailable, status.BlockingReason, tc.want)
+			}
+		})
+	}
+}
+
 func TestCheckSelectsVersionedAssetAndBlocksDirty(t *testing.T) {
 	srv := fakeReleaseServer(t, "v0.1.9", map[string][]byte{
 		"podiom_v0.1.9_windows_arm64.zip": []byte("zip-ish"),
