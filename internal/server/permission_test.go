@@ -337,3 +337,25 @@ func TestHTTPPermissionRequestUsesInterviewGateBeforeBroker(t *testing.T) {
 	default:
 	}
 }
+
+func TestPermissionBrokerZeroTimeoutDoesNotAutoDeny(t *testing.T) {
+	b := newPermissionBroker()
+	requests, unsubscribe := b.subscribe("turn-1")
+	defer unsubscribe()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	_, err := b.RequestPermission(ctx, adapter.PermissionRequest{
+		ID:       "req-1",
+		TurnID:   "turn-1",
+		ToolName: "Bash",
+	}, 0)
+	elapsed := time.Since(start)
+	if err != context.DeadlineExceeded || elapsed < 150*time.Millisecond {
+		t.Fatalf("zero timeout returned after %v with err=%v; expected to keep waiting for the prompt until the context deadline", elapsed, err)
+	}
+	if req := <-requests; req.ID != "req-1" {
+		t.Fatalf("prompt was not delivered: %+v", req)
+	}
+}
