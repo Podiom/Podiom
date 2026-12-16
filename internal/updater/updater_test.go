@@ -40,14 +40,20 @@ func TestUnreleasedBuilds(t *testing.T) {
 func TestReleaseNumber(t *testing.T) {
 	for _, tc := range []struct {
 		version string
-		want    int
+		want    [3]uint64
 		ok      bool
 	}{
-		{version: "v0.1.12", want: 12, ok: true},
-		{version: "0.1.12", want: 12, ok: true},
-		{version: " 0.1.12 ", want: 12, ok: true},
-		{version: "12", want: 12, ok: true},
-		{version: "v12", want: 12, ok: true},
+		{version: "v0.1.12", want: [3]uint64{0, 1, 12}, ok: true},
+		{version: "0.1.12", want: [3]uint64{0, 1, 12}, ok: true},
+		{version: " 0.1.12 ", want: [3]uint64{0, 1, 12}, ok: true},
+		{version: "12", want: [3]uint64{0, 1, 12}, ok: true},
+		{version: "v12", want: [3]uint64{0, 1, 12}, ok: true},
+		{version: " v2.10.3 ", want: [3]uint64{2, 10, 3}, ok: true},
+		{version: "1.2"},
+		{version: "1..3"},
+		{version: "1.2.3.4"},
+		{version: "1.2.-1"},
+		{version: "v0.1.12-rc1"},
 		{version: "v0.1.12-dirty"},
 		{version: "dev"},
 	} {
@@ -72,6 +78,14 @@ func TestCheckComparesUnprefixedBuildVersions(t *testing.T) {
 		{name: "newer release", current: "0.1.9", latest: "v0.1.12", want: true},
 		{name: "both bare", current: "0.1.12", latest: "0.1.9"},
 		{name: "bare release tag", current: "v0.1.12", latest: "0.1.12"},
+		{name: "older major", current: "1.0.0", latest: "v0.9.9"},
+		{name: "older minor", current: "0.2.0", latest: "v0.1.99"},
+		{name: "older patch", current: "v2.0.10", latest: "v2.0.9"},
+		{name: "same outside initial series", current: "2.0.0", latest: "v2.0.0"},
+		{name: "newer major", current: "v9.9.9", latest: "v10.0.0", want: true},
+		{name: "newer minor", current: "1.9.99", latest: "v1.10.0", want: true},
+		{name: "legacy shorthand", current: "v12", latest: "0.1.12"},
+		{name: "unparsed label", current: "v1.0.0", latest: "v1.0.0-rc1", want: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			archive := ArchiveName(tc.latest, "linux", "amd64")
