@@ -14,6 +14,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/Podiom/Podiom/internal/capabilities"
 	"github.com/Podiom/Podiom/internal/config"
@@ -375,7 +377,8 @@ func displayNameForNativeAgent(name string) string {
 		if part == "" {
 			continue
 		}
-		parts[i] = strings.ToUpper(part[:1]) + part[1:]
+		first, size := utf8.DecodeRuneInString(part)
+		parts[i] = string(unicode.ToUpper(first)) + part[size:]
 	}
 	return strings.Join(parts, " ")
 }

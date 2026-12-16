@@ -16,6 +16,35 @@ import (
 	podiommcp "github.com/Podiom/Podiom/internal/mcp"
 )
 
+func TestDisplayNameForNativeAgent(t *testing.T) {
+	tests := []struct {
+		name string
+		want string
+	}{
+		{"émile", "Émile"},
+		{"über_helper", "Über Helper"},
+		{"日本語-agent", "日本語 Agent"},
+		{"normal-agent", "Normal Agent"},
+		{"podiom-normal-agent-deadbeef", "Normal Agent"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := displayNameForNativeAgent(tt.name); got != tt.want {
+				t.Errorf("displayNameForNativeAgent(%q) = %q, want %q", tt.name, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestEnrichClaudeNativeAgentActivityDisplaysUnicodeName(t *testing.T) {
+	activity, ok := enrichClaudeNativeAgentActivity(TurnRequest{}, nil, &NativeAgentActivity{
+		ProviderAgentName: "révision_über",
+	})
+	if !ok || activity.DisplayName != "Révision Über" {
+		t.Fatalf("got activity %+v, ok=%t; want display name %q", activity, ok, "Révision Über")
+	}
+}
+
 func TestClaudeArgsApproveWritesPermissionMCPConfig(t *testing.T) {
 	workspace := t.TempDir()
 	c := &Claude{
