@@ -17,6 +17,9 @@ func TestLoopbackBindSkipsAdvertising(t *testing.T) {
 		{"default loopback", "127.0.0.1", true},
 		{"loopback range", "127.0.0.53", true},
 		{"ipv6 loopback", "::1", true},
+		{"localhost", "localhost", true},
+		{"uppercase localhost", "LOCALHOST", true},
+		{"absolute localhost", "localhost.", true},
 
 		{"wildcard", "0.0.0.0", false},
 		{"ipv6 wildcard", "::", false},
@@ -24,6 +27,7 @@ func TestLoopbackBindSkipsAdvertising(t *testing.T) {
 		{"container address", "172.17.0.2", false},
 		{"unset means every interface", "", false},
 		{"hostname is not resolved here", "podiom.example.com", false},
+		{"other hostname starting with localhost", "localhost.example.com", false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
