@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -127,5 +128,55 @@ func TestMigrateKeepsExistingToolsetEntries(t *testing.T) {
 	list, _ := List(toolset)
 	if len(list) != 1 || list[0].Version != "1.0" || list[0].NeedsReinstall {
 		t.Fatalf("toolset = %+v, want the existing install untouched", list)
+	}
+}
+
+func TestMigrateKeepsWorkingAcrossUnreadableManifest(t *testing.T) {
+	home := t.TempDir()
+	toolset := filepath.Join(home, "toolset")
+	agentsDir := filepath.Join(home, "agents")
+	first := writeLegacyManifest(t, agentsDir, "atlas", []ManifestEntry{{Tool: "lychee", Installer: "npm", Package: "lychee"}})
+	unreadable := writeLegacyManifest(t, agentsDir, "boreal", nil)
+	if err := os.WriteFile(unreadable, []byte("["), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	last := writeLegacyManifest(t, agentsDir, "nova", []ManifestEntry{{Tool: "ruff", Installer: "uv", Package: "ruff"}})
+
+	leftovers, err := Migrate(toolset, agentsDir)
+	if err == nil || !strings.Contains(err.Error(), unreadable) || len(leftovers) != 2 {
+		t.Fatalf("migrate = %v, %v; want an error for the corrupt source and both healthy leftovers", leftovers, err)
+	}
+	for _, path := range []string{first, last} {
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Errorf("migrated manifest should be removed: %v", err)
+		}
+	}
+	if _, err := os.Stat(unreadable); err != nil {
+		t.Fatalf("unreadable source must be left alone: %v", err)
+	}
+	leftovers, err = Migrate(toolset, agentsDir)
+	if err == nil || len(leftovers) != 0 {
+		t.Fatalf("repeat migration = %v, %v; want only the original read error", leftovers, err)
+	}
+	list, err := List(toolset)
+	if err != nil || len(list) != 2 || list[0].Tool != "lychee" || list[1].Tool != "ruff" {
+		t.Fatalf("shared tools = %+v, %v; want the two healthy entries once each", list, err)
+	}
+}
+
+func TestMigrateKeepsSourcesWhenSharedWriteFails(t *testing.T) {
+	home := t.TempDir()
+	toolset := filepath.Join(home, "toolset")
+	agentsDir := filepath.Join(home, "agents")
+	source := writeLegacyManifest(t, agentsDir, "atlas", []ManifestEntry{{Tool: "ruff", Installer: "uv", Package: "ruff"}})
+	blocked := DirsFor(toolset).Manifest + ".tmp"
+	if err := os.MkdirAll(blocked, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if leftovers, err := Migrate(toolset, agentsDir); err == nil || len(leftovers) != 0 {
+		t.Fatalf("migrate = %v, %v; want a write error and no cleanup", leftovers, err)
+	}
+	if _, err := os.Stat(source); err != nil {
+		t.Fatalf("migration discarded its only copy after a write error: %v", err)
 	}
 }
