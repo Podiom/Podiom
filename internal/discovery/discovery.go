@@ -106,6 +106,10 @@ func loopbackBind(bind string) bool {
 	if bind == "" {
 		return false
 	}
+	// RFC 6761 reserves localhost for loopback, so no lookup is needed.
+	if strings.ToLower(strings.TrimSuffix(bind, ".")) == "localhost" {
+		return true
+	}
 	ip := net.ParseIP(bind)
 	if ip == nil {
 		// A hostname rather than an address. Resolving it here would be
