@@ -17,6 +17,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -222,7 +223,7 @@ func updateAvailable(current, latest string) bool {
 	c, cok := releaseNumber(current)
 	l, lok := releaseNumber(latest)
 	if cok && lok {
-		return l > c
+		return slices.Compare(l[:], c[:]) > 0
 	}
 	if IsUnreleasedBuild(current) {
 		return latest != ""
@@ -230,11 +231,25 @@ func updateAvailable(current, latest string) bool {
 	return current != latest && latest != ""
 }
 
-func releaseNumber(v string) (int, bool) {
+func releaseNumber(v string) ([3]uint64, bool) {
 	v = strings.TrimPrefix(strings.TrimSpace(v), "v")
-	v = strings.TrimPrefix(v, "0.1.")
-	n, err := strconv.Atoi(v)
-	return n, err == nil
+	parts := strings.Split(v, ".")
+	if len(parts) == 1 {
+		// Historically, both 12 and v12 refer to release 0.1.12.
+		parts = []string{"0", "1", v}
+	}
+	var version [3]uint64
+	if len(parts) != len(version) {
+		return version, false
+	}
+	for i, part := range parts {
+		n, err := strconv.ParseUint(part, 10, 64)
+		if err != nil {
+			return [3]uint64{}, false
+		}
+		version[i] = n
+	}
+	return version, true
 }
 
 func fetchRelease(ctx context.Context, opts Options) (release, error) {
