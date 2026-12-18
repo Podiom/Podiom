@@ -112,6 +112,71 @@ func TestValidateRejectsProfileProviderMismatch(t *testing.T) {
 	}
 }
 
+func TestValidateRejectsUnknownGlobalProfile(t *testing.T) {
+	c := &Config{
+		Global: Global{
+			Provider:          ProviderClaude,
+			Profile:           "ghost",
+			PermissionMode:    PermissionApprove,
+			PermissionTimeout: DefaultPermissionTimeout,
+		},
+		Server: Server{Bind: "127.0.0.1", Port: 8787},
+	}
+	err := c.Validate()
+	if err == nil {
+		t.Fatal("expected error for unknown global.profile, got nil")
+	}
+	if !strings.Contains(err.Error(), "global.profile:") || !strings.Contains(err.Error(), "unknown profile") {
+		t.Fatalf("error = %q, want global.profile unknown profile", err)
+	}
+}
+
+func TestValidateRejectsGlobalProfileProviderMismatch(t *testing.T) {
+	c := &Config{
+		Global: Global{
+			Provider:          ProviderClaude,
+			Profile:           "codex-main",
+			PermissionMode:    PermissionApprove,
+			PermissionTimeout: DefaultPermissionTimeout,
+		},
+		Profiles: []Profile{{Name: "codex-main", Provider: ProviderCodex, HomeDir: "/tmp/codex"}},
+		Server:   Server{Bind: "127.0.0.1", Port: 8787},
+	}
+	err := c.Validate()
+	if err == nil {
+		t.Fatal("expected error for global.profile provider mismatch, got nil")
+	}
+	if !strings.Contains(err.Error(), "global.profile:") {
+		t.Fatalf("error = %q, want global.profile prefix", err)
+	}
+}
+
+func TestLoadAcceptsValidGlobalProfile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	raw := []byte(`global:
+  provider: claude
+  profile: personal
+  permission_mode: approve
+profiles:
+  - name: personal
+    provider: claude
+    config_dir: /tmp/claude-personal
+server:
+  bind: 127.0.0.1
+  port: 8787
+`)
+	if err := os.WriteFile(path, raw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatalf("load config with valid global.profile: %v", err)
+	}
+	if cfg.Global.Profile != "personal" {
+		t.Fatalf("global.profile = %q, want personal", cfg.Global.Profile)
+	}
+}
+
 func TestValidateChecksFallbackEntries(t *testing.T) {
 	c := &Config{
 		Global:   Global{Provider: ProviderClaude, PermissionMode: PermissionApprove, PermissionTimeout: DefaultPermissionTimeout, Fallback: []string{"default", "ghost"}},
