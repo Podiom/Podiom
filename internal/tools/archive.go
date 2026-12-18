@@ -111,6 +111,10 @@ func extractTarGz(f *os.File, dest string) error {
 			return err
 		}
 		switch hdr.Typeflag {
+		case tar.TypeXGlobalHeader:
+			// git archive emits commit metadata as a global PAX header.
+			// It is not a filesystem entry.
+			continue
 		case tar.TypeDir:
 			if err := os.MkdirAll(target, 0o755); err != nil {
 				return fmt.Errorf("create %s: %w", hdr.Name, err)

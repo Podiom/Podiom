@@ -53,9 +53,10 @@ so it persists in both places, and one copy serves every agent.
 | `archive` | `url` (https), `sha256`, optional `path` | download → verify → extract to `<toolset>/pkg/<tool>/` → link the executable into `bin/` |
 
 `archive` handles `.tar.gz` and `.zip`, which is how most CLI tools are
-released on GitHub. The whole archive is extracted, so a tool that needs files
-next to its binary still finds them; `path` names the executable inside it when
-searching for one called `<tool>` would find the wrong file.
+released on GitHub. Global PAX metadata in tarballs (such as the commit
+metadata written by `git archive`) is not extracted as a file. A tool that
+needs files next to its binary still finds them; `path` names the executable
+inside it when searching for one called `<tool>` would find the wrong file.
 
 **If the installer itself is missing**, Podiom fetches a checksum-pinned `uv`
 into `toolset/boot/` and uses that — so `uv` (and Python tooling generally)
