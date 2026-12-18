@@ -96,7 +96,20 @@ func linkOne(unionDir string, e entry) LinkAction {
 
 	// An entry already exists at the union path.
 	if info.Mode()&os.ModeSymlink != 0 {
-		if cur, _ := filepath.EvalSymlinks(link); cur == e.realPath {
+		cur, err := filepath.EvalSymlinks(link)
+		if err != nil {
+			if err := os.Remove(link); err != nil {
+				act.Status = "error"
+				act.Detail = err.Error()
+				return act
+			}
+			if err := makeLink(e.realPath, link); err != nil {
+				act.Status = "error"
+				act.Detail = err.Error()
+				return act
+			}
+			act.Status = "linked"
+		} else if cur == e.realPath {
 			act.Status = "exists" // already points at this skill
 		} else {
 			act.Status = "exists"
