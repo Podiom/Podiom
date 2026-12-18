@@ -588,7 +588,7 @@ func (c *Client) ListSchedules(ctx context.Context) ([]schedule.Status, error) {
 // timeout.
 func (c *Client) RunSchedule(ctx context.Context, name string) (store.ScheduleRun, error) {
 	var run store.ScheduleRun
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/api/schedules/"+name+"/run", nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/api/schedules/"+urlPathEscape(name)+"/run", nil)
 	if err != nil {
 		return run, err
 	}
