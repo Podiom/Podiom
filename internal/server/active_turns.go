@@ -236,6 +236,7 @@ func (h *activeTurnHub) stop(sessionID string) bool {
 	turn.pendingPermission = nil
 	turn.pendingUserInput = nil
 	turn.pendingFallback = nil
+	turn.pendingAuth = nil
 	cancel := turn.cancel
 	state := activeTurnStateLocked(turn)
 	writers := activeTurnWritersLocked(turn)
