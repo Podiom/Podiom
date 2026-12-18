@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -161,6 +162,43 @@ func TestMigrateKeepsWorkingAcrossUnreadableManifest(t *testing.T) {
 	list, err := List(toolset)
 	if err != nil || len(list) != 2 || list[0].Tool != "lychee" || list[1].Tool != "ruff" {
 		t.Fatalf("shared tools = %+v, %v; want the two healthy entries once each", list, err)
+	}
+}
+
+// A second corrupt manifest must not displace the first in the reported error.
+// Collecting only the latest failure still passes the single-corrupt case above,
+// so the user would silently lose one of the two paths they need to go and fix.
+func TestMigrateReportsEveryCorruptManifest(t *testing.T) {
+	home := t.TempDir()
+	toolset := filepath.Join(home, "toolset")
+	agentsDir := filepath.Join(home, "agents")
+	first := writeLegacyManifest(t, agentsDir, "atlas", nil)
+	second := writeLegacyManifest(t, agentsDir, "nova", nil)
+	for _, path := range []string{first, second} {
+		if err := os.WriteFile(path, []byte("{bad"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	healthy := writeLegacyManifest(t, agentsDir, "zen", []ManifestEntry{{Tool: "ruff", Installer: "uv", Package: "ruff"}})
+
+	for run := range 2 {
+		leftovers, err := Migrate(toolset, agentsDir)
+		if err == nil || !strings.Contains(err.Error(), first) || !strings.Contains(err.Error(), second) {
+			t.Errorf("run %d: migrate error = %v; want both corrupt paths named", run, err)
+		}
+		want := []string{filepath.Dir(healthy)}
+		if run == 1 {
+			// zen's manifest was retired by the first run, so there is nothing
+			// left to migrate and the corrupt pair must still be reported.
+			want = nil
+		}
+		if !slices.Equal(leftovers, want) {
+			t.Errorf("run %d: leftovers = %v, want %v", run, leftovers, want)
+		}
+		list, err := List(toolset)
+		if err != nil || len(list) != 1 || list[0].Tool != "ruff" || list[0].InstalledBy != "zen" || !list[0].NeedsReinstall {
+			t.Fatalf("run %d: shared tools = %+v, %v; want ruff recorded once", run, list, err)
+		}
 	}
 }
 
