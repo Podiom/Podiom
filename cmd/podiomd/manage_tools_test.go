@@ -395,16 +395,29 @@ func TestSearchSkillsMapsQueryParam(t *testing.T) {
 
 func TestAssignMCPServerPutsBody(t *testing.T) {
 	rec, c := newRecordingServer(t)
-	if _, err := callTool(t, c, "podiom_assign_mcp_server", map[string]any{
-		"agent_name": "ada", "server_name": "home", "assigned": false,
-	}); err != nil {
-		t.Fatalf("assign: %v", err)
+	_, err := callTool(t, c, "podiom_assign_mcp_server", map[string]any{
+		"agent_name": "ada", "server_name": "home",
+	})
+	if err == nil {
+		t.Fatal("expected error when assigned is omitted")
 	}
-	if rec.method != http.MethodPut || rec.path != "/api/mcp/assignments" {
-		t.Fatalf("got %s %s", rec.method, rec.path)
+	if rec.method != "" {
+		t.Fatalf("server should not have been called, saw %s %s", rec.method, rec.path)
 	}
-	if _, ok := rec.body["assigned"]; !ok {
-		t.Fatalf("body missing assigned: %v", rec.body)
+
+	for _, assigned := range []bool{true, false} {
+		if _, err := callTool(t, c, "podiom_assign_mcp_server", map[string]any{
+			"agent_name": "ada", "server_name": "home", "assigned": assigned,
+		}); err != nil {
+			t.Fatalf("assign %t: %v", assigned, err)
+		}
+		if rec.method != http.MethodPut || rec.path != "/api/mcp/assignments" {
+			t.Fatalf("got %s %s", rec.method, rec.path)
+		}
+		var got bool
+		if err := json.Unmarshal(rec.body["assigned"], &got); err != nil || got != assigned {
+			t.Fatalf("assigned = %v, %v; want %t", got, err, assigned)
+		}
 	}
 }
 

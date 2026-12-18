@@ -787,6 +787,9 @@ func mcpServerTools(c *manageClient) []mcpTool {
 				if err := requireField(m, "server_name"); err != nil {
 					return "", err
 				}
+				if err := requireField(m, "assigned"); err != nil {
+					return "", err
+				}
 				body := bodyFrom(m, "agent_name", "server_name", "assigned")
 				return c.put(ctx, "/api/mcp/assignments", body)
 			},
