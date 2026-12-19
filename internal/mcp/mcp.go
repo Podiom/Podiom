@@ -593,8 +593,15 @@ func serverFromMap(name string, cfg map[string]any, src Source) Server {
 	s.URL = firstNonEmpty(stringValue(cfg["url"]), stringValue(cfg["server_url"]))
 	s.Args = stringSlice(cfg["args"])
 	if envMap, ok := cfg["env"].(map[string]any); ok {
-		for k, v := range envMap {
-			s.EnvVars = append(s.EnvVars, EnvVar{Name: k, Value: stringValue(v)})
+		// A map has no order to preserve; sort so the generated profile
+		// (and its hash) is a pure function of the config.
+		keys := make([]string, 0, len(envMap))
+		for k := range envMap {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			s.EnvVars = append(s.EnvVars, EnvVar{Name: k, Value: stringValue(envMap[k])})
 		}
 	}
 	for _, name := range stringSlice(cfg["env_vars"]) {
