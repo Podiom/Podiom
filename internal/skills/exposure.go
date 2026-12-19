@@ -35,10 +35,22 @@ func EnsureClaudeWorkspaceLink(workspaceDir string) error {
 	}
 	link := filepath.Join(claudeDir, "skills")
 
-	if info, err := os.Lstat(link); err == nil {
-		// Already present — leave whatever is there (idempotent, no clobber).
-		_ = info
-		return nil
+	if _, err := os.Lstat(link); err == nil {
+		_, serr := os.Stat(link)
+		if serr == nil {
+			// Present and resolving — leave it (idempotent, no clobber).
+			return nil
+		}
+		if !os.IsNotExist(serr) {
+			// Resolution failed for a reason other than a missing target (EACCES,
+			// ELOOP, unmounted volume): the entry may be fine, so do not clobber it.
+			return serr
+		}
+		// The target is gone: a dead skills scope, not something worth preserving.
+		// Drop it and relink, as Relink does for the union.
+		if err := os.Remove(link); err != nil {
+			return err
+		}
 	} else if !os.IsNotExist(err) {
 		return err
 	}
