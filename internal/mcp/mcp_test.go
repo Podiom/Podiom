@@ -99,6 +99,31 @@ func TestEnvVarsPreserveOrderAndDedupe(t *testing.T) {
 	}
 }
 
+func TestServerFromMapSortsNativeEnvVars(t *testing.T) {
+	cfg := map[string]any{
+		"command": "server",
+		"env": map[string]any{
+			"D": "4",
+			"E": "5",
+			"A": "1",
+			"B": "2",
+			"C": "3",
+		},
+	}
+	// Map iteration order is randomized, so repeat to catch a shuffle.
+	for i := 0; i < 50; i++ {
+		server := serverFromMap("native", cfg, SourceCodex)
+		if got, want := envNames(server.EnvVars), "A,B,C,D,E"; got != want {
+			t.Fatalf("iteration %d: env order = %q, want %q", i, got, want)
+		}
+		for _, kv := range server.EnvVars {
+			if want := map[string]string{"A": "1", "B": "2", "C": "3", "D": "4", "E": "5"}[kv.Name]; kv.Value != want {
+				t.Fatalf("env %s = %q, want %q", kv.Name, kv.Value, want)
+			}
+		}
+	}
+}
+
 func envNames(vars EnvVars) string {
 	names := make([]string, len(vars))
 	for i, kv := range vars {
