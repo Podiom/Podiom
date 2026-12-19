@@ -424,6 +424,25 @@ func TestCodexProfileDisablesUnassignedAndBridgesHTTP(t *testing.T) {
 	}
 }
 
+func TestCodexProfileDisablesUnassignedHTTPWithoutProxy(t *testing.T) {
+	old := execLookPath
+	execLookPath = func(file string) (string, error) { return "", os.ErrNotExist }
+	defer func() { execLookPath = old }()
+
+	profile, unavailable := CodexProfile(nil, []Server{{
+		Name:           "remote",
+		Transport:      TransportHTTP,
+		URL:            "https://example.test/mcp",
+		CodexTablePath: "mcp_servers.remote",
+	}})
+	if len(unavailable) != 0 {
+		t.Fatalf("unassigned HTTP server should not be unavailable: %+v", unavailable)
+	}
+	if !strings.Contains(profile, "[mcp_servers.remote]") || !strings.Contains(profile, "enabled = false") {
+		t.Fatalf("profile should disable unassigned HTTP server without proxy:\n%s", profile)
+	}
+}
+
 func TestSanitizeName(t *testing.T) {
 	for _, tc := range []struct {
 		name string
