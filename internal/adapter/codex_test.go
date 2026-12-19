@@ -2068,3 +2068,41 @@ func TestCodexPermissionDescriptionSkipsEmptyDescription(t *testing.T) {
 		t.Fatalf("codexPermissionDescription = %q, want %q", got, "Codex wants to run git push")
 	}
 }
+
+func TestCodexUnregisterTurnClearsLateBufferedNotifications(t *testing.T) {
+	key := codexTurnKey{threadID: "thread-1", turnID: "turn-1"}
+	c := &codexClient{
+		log:         slog.Default(),
+		watchers:    map[codexTurnKey]chan codexStreamEvent{},
+		buffered:    map[codexTurnKey][]codexStreamEvent{},
+		active:      map[codexTurnKey]codexActiveTurn{},
+		fileChanges: map[codexTurnKey]map[string]string{key: {"item-1": "change"}},
+	}
+
+	c.registerTurn(key, codexActiveTurn{})
+	c.unregisterTurn(key)
+
+	// A notification can arrive after a stream has already stopped. It must not
+	// leave an entry behind after the turn has been unregistered again.
+	c.dispatchNotification(codexRPCMessage{
+		Method: "thread/tokenUsage/updated",
+		Params: json.RawMessage(`{"threadId":"thread-1","turnId":"turn-1"}`),
+	})
+	if got := len(c.buffered); got != 1 {
+		t.Fatalf("buffered entries after late notification = %d, want 1", got)
+	}
+
+	c.unregisterTurn(key)
+	if got := len(c.watchers); got != 0 {
+		t.Fatalf("watchers after unregister = %d, want 0", got)
+	}
+	if got := len(c.buffered); got != 0 {
+		t.Fatalf("buffered entries after second unregister = %d, want 0", got)
+	}
+	if got := len(c.active); got != 0 {
+		t.Fatalf("active turns after unregister = %d, want 0", got)
+	}
+	if got := len(c.fileChanges); got != 0 {
+		t.Fatalf("file change entries after unregister = %d, want 0", got)
+	}
+}

@@ -1159,6 +1159,7 @@ func (c *codexClient) registerTurn(key codexTurnKey, active codexActiveTurn) <-c
 func (c *codexClient) unregisterTurn(key codexTurnKey) {
 	c.mu.Lock()
 	delete(c.watchers, key)
+	delete(c.buffered, key)
 	delete(c.active, key)
 	delete(c.fileChanges, key)
 	c.mu.Unlock()
