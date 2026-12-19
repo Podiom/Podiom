@@ -262,3 +262,15 @@ func (t rewriteTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	req.URL.Host = strings.TrimPrefix(t.base, "http://")
 	return http.DefaultTransport.RoundTrip(req)
 }
+
+func TestVersionCheckedForEveryPackageInstaller(t *testing.T) {
+	for _, inst := range []Installer{InstallerNPM, InstallerUV, InstallerCargo, InstallerGo} {
+		t.Run(string(inst), func(t *testing.T) {
+			s := Spec{Tool: "mytool", Installer: inst, Package: "example.com/mod/mytool", Version: "v1 2 3"}
+			if err := s.Validate(); err == nil {
+				argv, _ := Command(s, DirsFor("/toolset"))
+				t.Errorf("Validate() accepted version %q; it reaches the installer as %v", s.Version, argv)
+			}
+		})
+	}
+}

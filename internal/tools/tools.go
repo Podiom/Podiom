@@ -173,6 +173,9 @@ func (s Spec) Validate() error {
 		if !packageRe.MatchString(s.Package) {
 			return fmt.Errorf("package %q contains characters outside the allowed set", s.Package)
 		}
+		if s.Version != "" && !packageRe.MatchString(s.Version) {
+			return fmt.Errorf("version %q contains characters outside the allowed set", s.Version)
+		}
 		return nil
 	case InstallerBinary, InstallerArchive:
 		if err := s.checkReserved(); err != nil {
