@@ -46,8 +46,30 @@ func TestFormatUsageTableError(t *testing.T) {
 	if !strings.Contains(out, "status=no_credentials") || !strings.Contains(out, "no credentials found") {
 		t.Errorf("unexpected output:\n%s", out)
 	}
-	if strings.Contains(out, "5-hour") {
+	if strings.Contains(out, "5-hour") || strings.Contains(out, "last known usage") {
 		t.Errorf("error snapshot should not render windows:\n%s", out)
+	}
+}
+
+func TestFormatUsageTableCarriesLastKnownUsage(t *testing.T) {
+	var b strings.Builder
+	formatUsageTable(&b, []usage.Snapshot{{
+		Profile:  "claude",
+		Provider: config.ProviderClaude,
+		Status:   usage.StatusRateLimited,
+		Error:    "rate limited (429)",
+		Stale:    true,
+		Windows: []usage.Window{
+			{Key: usage.WindowFiveHour, Label: "5-hour", UsedPercent: 42},
+			{Key: usage.WindowSevenDay, Label: "Weekly", UsedPercent: 63},
+		},
+		Credits: &usage.Credits{Enabled: true, MonthlyLimit: 100, UsedCredits: 25, Currency: "USD"},
+	}})
+	out := b.String()
+	for _, want := range []string{"status=rate_limited", "rate limited (429)", "last known usage", "5-hour", "42%", "Weekly", "63%", "credits: 25.00/100.00 USD used"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output missing %q:\n%s", want, out)
+		}
 	}
 }
 
