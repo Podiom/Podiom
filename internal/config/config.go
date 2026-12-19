@@ -382,6 +382,15 @@ func (c *Config) Validate() error {
 		}
 		profileNames[p.Name] = p.Provider
 	}
+	if c.Global.Profile != "" {
+		prov, ok := profileNames[c.Global.Profile]
+		if !ok {
+			return fmt.Errorf("global.profile: unknown profile %q", c.Global.Profile)
+		}
+		if prov != c.Global.Provider {
+			return fmt.Errorf("global.profile: %q belongs to provider %q, not the default provider %q", c.Global.Profile, prov, c.Global.Provider)
+		}
+	}
 	for i, entry := range c.Global.Fallback {
 		if err := validateFallbackEntry(entry, profileNames); err != nil {
 			return fmt.Errorf("global.fallback[%d]: %w", i, err)
