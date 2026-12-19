@@ -14,6 +14,10 @@ func TestEditFileWithoutSettings(t *testing.T) {
 		{"empty", ""},
 		{"whitespace", "  \n"},
 		{"comment", "# no settings yet\n"},
+		{"document-start", "---\n"},
+		{"null", "null\n"},
+		{"tilde", "~\n"},
+		{"commented-null", "# no settings yet\nnull # default\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "config.yaml")
@@ -39,6 +43,28 @@ func TestEditFileWithoutSettings(t *testing.T) {
 			}
 			if got := cfg.Global.Model; got != "example-model" {
 				t.Fatalf("model after reload = %q, want example-model", got)
+			}
+		})
+	}
+}
+
+func TestSetGlobalLeavesNonMappingFileUntouched(t *testing.T) {
+	for _, tc := range []struct{ name, raw string }{
+		{"number", "42\n"},
+		{"string", "hello\n"},
+		{"quoted-null", "\"null\"\n"},
+		{"sequence", "- example\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "config.yaml")
+			if err := os.WriteFile(path, []byte(tc.raw), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := SetGlobal(path, Global{Model: "example-model"}); err != nil {
+				t.Fatal(err)
+			}
+			if got := mustRead(t, path); got != tc.raw {
+				t.Fatalf("editing settings rewrote non-mapping config: %q", got)
 			}
 		})
 	}

@@ -240,6 +240,13 @@ func editFile(path string, edit func(root *yaml.Node) (bool, error)) error {
 	if root.Kind == 0 {
 		root.Kind = yaml.MappingNode
 	}
+	// An explicit null or a bare document marker also means no settings.
+	if root.Kind == yaml.DocumentNode && len(root.Content) == 1 {
+		doc := root.Content[0]
+		if doc.Kind == yaml.ScalarNode && doc.ShortTag() == "!!null" {
+			doc.Kind, doc.Tag, doc.Value = yaml.MappingNode, "!!map", ""
+		}
+	}
 	changed, err := edit(&root)
 	if err != nil {
 		return err
