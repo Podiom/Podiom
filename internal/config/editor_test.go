@@ -9,6 +9,41 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
+func TestEditFileWithoutSettings(t *testing.T) {
+	for _, tc := range []struct{ name, raw string }{
+		{"empty", ""},
+		{"whitespace", "  \n"},
+		{"comment", "# no settings yet\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "config.yaml")
+			if err := os.WriteFile(path, []byte(tc.raw), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := RemoveAgent(path, "absent"); err != nil {
+				t.Fatal(err)
+			}
+			if err := RemoveProfile(path, "absent"); err != nil {
+				t.Fatal(err)
+			}
+			if got := mustRead(t, path); got != tc.raw {
+				t.Fatalf("removing missing entries rewrote file: %q", got)
+			}
+
+			if err := SetGlobal(path, Global{Model: "example-model"}); err != nil {
+				t.Fatal(err)
+			}
+			cfg, err := Load(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := cfg.Global.Model; got != "example-model" {
+				t.Fatalf("model after reload = %q, want example-model", got)
+			}
+		})
+	}
+}
+
 func TestSequenceEqual(t *testing.T) {
 	tests := []struct {
 		name   string

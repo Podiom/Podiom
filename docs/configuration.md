@@ -2,7 +2,8 @@
 
 Podiom's system configuration is a single declarative YAML file at
 `$PODIOM_HOME/config.yaml` (default `~/.podiom/config.yaml`). It is written with
-inline comments on first run; this page mirrors those comments.
+inline comments on first run; this page mirrors those comments. If the file is
+empty or contains only comments, saving a setting starts a new YAML mapping.
 
 Schedules and projects are **not** configured here — schedules are
 self-describing markdown files under `~/.podiom/schedules/`, and projects live in
