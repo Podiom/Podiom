@@ -26,11 +26,18 @@ type tarEntry struct {
 	dir  bool
 }
 
-func makeTarGz(t *testing.T, entries []tarEntry) []byte {
+func makeTarGz(t *testing.T, entries []tarEntry, globalPAX ...map[string]string) []byte {
 	t.Helper()
 	var buf bytes.Buffer
 	gz := gzip.NewWriter(&buf)
 	tw := tar.NewWriter(gz)
+	for _, records := range globalPAX {
+		if err := tw.WriteHeader(&tar.Header{
+			Name: "pax_global_header", Typeflag: tar.TypeXGlobalHeader, PAXRecords: records,
+		}); err != nil {
+			t.Fatalf("write global PAX header: %v", err)
+		}
+	}
 	for _, e := range entries {
 		hdr := &tar.Header{Name: e.name, Mode: e.mode}
 		switch {
@@ -128,6 +135,31 @@ func TestArchiveInstallTarGz(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(root, "pkg", "rg")); !os.IsNotExist(err) {
 		t.Fatalf("extraction dir survived uninstall: %v", err)
+	}
+}
+
+func TestArchiveInstallTarGzWithGlobalPAXHeader(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fixture is a shell script")
+	}
+	root := filepath.Join(t.TempDir(), "toolset")
+	payload := makeTarGz(t, []tarEntry{
+		{name: "example-1.0/", dir: true, mode: 0o755},
+		{name: "example-1.0/example", body: "#!/bin/sh\necho example 1.0\n", mode: 0o755},
+	}, map[string]string{"comment": strings.Repeat("1", 40)})
+	spec := Spec{
+		Tool: "example", Installer: InstallerArchive,
+		URL: "https://example.test/example.tar.gz", SHA256: serveArchive(t, payload),
+	}
+	res, err := Install(context.Background(), spec, root, ManifestEntry{InstalledBy: "atlas"})
+	if err != nil {
+		t.Fatalf("install: %v", err)
+	}
+	if !strings.Contains(res.VersionOutput, "example 1.0") {
+		t.Fatalf("version = %q", res.VersionOutput)
+	}
+	if _, err := os.Stat(filepath.Join(root, "pkg", "example", "pax_global_header")); !os.IsNotExist(err) {
+		t.Fatalf("global PAX metadata must not be extracted: stat error = %v", err)
 	}
 }
 
