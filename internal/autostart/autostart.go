@@ -4,12 +4,14 @@
 package autostart
 
 import (
+	"encoding/xml"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 )
 
 // ErrNoSystemd is returned on Linux when systemd --user isn't available.
@@ -92,7 +94,7 @@ func installLinux(opts Options) error {
 func renderPlist(opts Options, home string) []byte {
 	env := ""
 	if opts.PodiomHome != "" {
-		env = fmt.Sprintf("  <key>EnvironmentVariables</key><dict><key>PODIOM_HOME</key><string>%s</string></dict>\n", opts.PodiomHome)
+		env = fmt.Sprintf("  <key>EnvironmentVariables</key><dict><key>PODIOM_HOME</key><string>%s</string></dict>\n", xmlEscape(opts.PodiomHome))
 	}
 	plist := fmt.Sprintf(`<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -103,8 +105,14 @@ func renderPlist(opts Options, home string) []byte {
   <key>KeepAlive</key><true/>
 %s
 </dict></plist>
-`, opts.PodiomdPath, env)
+`, xmlEscape(opts.PodiomdPath), env)
 	return []byte(plist)
+}
+
+func xmlEscape(s string) string {
+	var b strings.Builder
+	_ = xml.EscapeText(&b, []byte(s))
+	return b.String()
 }
 
 // renderUnit builds the systemd user unit. Kept side-effect free for testing.
