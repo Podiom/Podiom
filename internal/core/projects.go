@@ -398,6 +398,11 @@ func (c *Core) UpdateTask(ctx context.Context, task store.Task) (store.Task, err
 	if err := validateTaskProvider(task); err != nil {
 		return store.Task{}, err
 	}
+	if task.ProjectID != "" && task.ProjectID != existing.ProjectID {
+		if _, err := c.ledger.Get(task.ProjectID); err != nil {
+			return store.Task{}, err
+		}
+	}
 	if task.AssignedAgent != "" && (task.AssignedAgent != existing.AssignedAgent || taskRunTargetChanged(existing, task)) {
 		if _, err := c.store.GetAgent(ctx, task.AssignedAgent); err != nil {
 			return store.Task{}, fmt.Errorf("assigned agent %q: %w", task.AssignedAgent, err)

@@ -662,6 +662,43 @@ func TestDescribeTaskPromptEmbedsExpandedProjectContext(t *testing.T) {
 	}
 }
 
+func TestUpdateTaskValidatesProjectMove(t *testing.T) {
+	ctx := context.Background()
+	c, _, cleanup := newScheduledTestCore(t)
+	defer cleanup()
+
+	for _, id := range []string{"alpha", "beta"} {
+		if _, err := c.CreateProject(ctx, projects.Project{ID: id, Name: id}); err != nil {
+			t.Fatalf("create project %q: %v", id, err)
+		}
+	}
+	task, err := c.CreateTask(ctx, store.Task{Title: "Draft docs", ProjectID: "alpha"})
+	if err != nil {
+		t.Fatalf("create task: %v", err)
+	}
+
+	task.ProjectID = "missing"
+	if _, err := c.UpdateTask(ctx, task); err == nil {
+		t.Error("expected move to unknown project to fail")
+	}
+	stored, err := c.GetTask(ctx, task.ID)
+	if err != nil {
+		t.Fatalf("get task: %v", err)
+	}
+	if stored.ProjectID != "alpha" {
+		t.Errorf("project after rejected move = %q, want alpha", stored.ProjectID)
+	}
+
+	task.ProjectID = "beta"
+	updated, err := c.UpdateTask(ctx, task)
+	if err != nil {
+		t.Fatalf("move to existing project: %v", err)
+	}
+	if updated.ProjectID != "beta" {
+		t.Errorf("project after move = %q, want beta", updated.ProjectID)
+	}
+}
+
 func TestUpdateTaskLocksContentAfterSessionButAllowsStatus(t *testing.T) {
 	ctx := context.Background()
 	c, _, cleanup := newScheduledTestCore(t)
