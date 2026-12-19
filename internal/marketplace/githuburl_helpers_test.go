@@ -34,6 +34,9 @@ func TestRefFromID(t *testing.T) {
 		{name: "plain id", id: "hello", want: SkillRef{Owner: "owner", Repo: "repo", Path: "hello"}},
 		{name: "trim slashes", id: "/a/b/", want: SkillRef{Owner: "owner", Repo: "repo", Path: "a/b"}},
 		{name: "nested path", id: "skills/hello/SKILL.md", want: SkillRef{Owner: "owner", Repo: "repo", Path: "skills/hello/SKILL.md"}},
+		{name: "qualified skill ID", id: "owner/repo/document-skills/pdf", want: SkillRef{Owner: "owner", Repo: "repo", Path: "document-skills/pdf"}},
+		{name: "qualified with slashes", id: "/owner/repo/skills/test/", want: SkillRef{Owner: "owner", Repo: "repo", Path: "skills/test"}},
+		{name: "similar directory prefix", id: "owner/repository/x", want: SkillRef{Owner: "owner", Repo: "repo", Path: "owner/repository/x"}},
 		{name: "empty id", want: SkillRef{Owner: "owner", Repo: "repo"}},
 	}
 

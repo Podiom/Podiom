@@ -172,5 +172,6 @@ func parentDir(p string) string {
 // refFromID turns an "owner/repo/path" or "path" id into a SkillRef for a known
 // owner/repo.
 func refFromID(owner, repo, id string) SkillRef {
-	return SkillRef{Owner: owner, Repo: repo, Path: strings.Trim(id, "/")}
+	path := strings.TrimPrefix(strings.Trim(id, "/"), owner+"/"+repo+"/")
+	return SkillRef{Owner: owner, Repo: repo, Path: path}
 }

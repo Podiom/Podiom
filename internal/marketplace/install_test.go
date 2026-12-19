@@ -199,3 +199,32 @@ func TestInstall_DetailShowsScanFindings(t *testing.T) {
 		t.Fatalf("detail SHA not pinned: %q", detail.Ref.SHA)
 	}
 }
+
+func TestApplyUpdate_AnthropicsKeepsRepoRelativePath(t *testing.T) {
+	const path = "document-skills/example"
+	repo := &mockRepo{
+		owner: "anthropics", repo: "skills", sha: "original",
+		files: map[string]string{
+			path + "/SKILL.md": "---\nname: Example Skill\ndescription: Test fixture\n---\nOriginal content.\n",
+		},
+	}
+	gh := newMockGitHub(t, repo)
+	svc := newTestService(t, gh.URL)
+	ctx := context.Background()
+
+	first, err := svc.Install(ctx, InstallRequest{Registry: RegistryAnthropics, ID: path})
+	if err != nil {
+		t.Fatalf("install: %v", err)
+	}
+	if first.Path != path || first.SHA != repo.sha {
+		t.Fatalf("unexpected initial provenance: %+v", first)
+	}
+
+	second, err := svc.ApplyUpdate(ctx, first.Name, false)
+	if err != nil {
+		t.Fatalf("update: %v", err)
+	}
+	if second.Path != path || second.Name != first.Name || second.SHA != first.SHA {
+		t.Fatalf("update changed provenance: first=%+v second=%+v", first, second)
+	}
+}
