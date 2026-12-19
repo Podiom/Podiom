@@ -531,6 +531,12 @@ func TestGoalsMigrationPreservesSessions(t *testing.T) {
 	if _, err := db.AppendMessages(ctx, created.ID, []Message{{Role: RoleUser, Kind: KindMessage, Content: "hi"}}); err != nil {
 		t.Fatalf("append message: %v", err)
 	}
+	// AppendMessages touches updated_at, so the row the rebuild must preserve is
+	// the one after the append, not the stale snapshot CreateSession returned.
+	created, err = db.GetSession(ctx, created.ID)
+	if err != nil {
+		t.Fatalf("re-read session after append: %v", err)
+	}
 
 	// Replay the v14 rebuild against live data: it must not error and must not
 	// orphan or cascade-delete children. (Fresh DBs apply v14 before data
