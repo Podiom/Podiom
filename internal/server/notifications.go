@@ -18,10 +18,8 @@ import (
 type notificationListResponse struct {
 	Notifications []notificationView `json:"notifications"`
 	Unread        int                `json:"unread"`
-	// Attention is the unread count that is worth interrupting for — important and
-	// critical only. It is what a badge should display: counting every unread row would
-	// leave the badge permanently lit by routine progress and run activity, and stop it
-	// meaning anything.
+	// Attention counts unread, unresolved notifications marked important or
+	// critical. It drives the badge even when the list is filtered.
 	Attention int `json:"attention"`
 	Total     int `json:"total"`
 }

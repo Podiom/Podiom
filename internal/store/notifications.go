@@ -112,8 +112,8 @@ func (s *Store) CountNotifications(ctx context.Context, f NotificationFilter) (i
 	return n, nil
 }
 
-// CountAttentionNotifications counts unread notifications that are worth
-// interrupting for: those the registry marks important or critical.
+// CountAttentionNotifications counts unread, unresolved notifications
+// that the registry marks important or critical.
 //
 // This is what a badge should show. Counting every unread row would mean a badge that
 // is permanently non-zero on any busy installation, driven by routine progress and run
@@ -123,7 +123,7 @@ func (s *Store) CountAttentionNotifications(ctx context.Context) (int, error) {
 	var n int
 	if err := s.db.QueryRowContext(ctx,
 		`SELECT COUNT(*) FROM notifications
-		 WHERE read_at IS NULL AND importance IN ('important', 'critical')`).Scan(&n); err != nil {
+		 WHERE read_at IS NULL AND resolved_at IS NULL AND importance IN ('important', 'critical')`).Scan(&n); err != nil {
 		return 0, fmt.Errorf("count attention notifications: %w", err)
 	}
 	return n, nil
