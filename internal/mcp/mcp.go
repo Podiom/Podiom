@@ -459,10 +459,8 @@ func CodexProfile(assigned []Server, all []Server) (string, []string) {
 			writeCodexServer(&b, path, s.Name, s.Command, s.Args, nil, false)
 			b.WriteString("enabled = false\n")
 		case TransportHTTP:
-			if HasMCPProxy() {
-				writeCodexServer(&b, path, s.Name, "mcp-proxy", []string{s.URL}, nil, false)
-				b.WriteString("enabled = false\n")
-			}
+			writeCodexServer(&b, path, s.Name, "mcp-proxy", []string{s.URL}, nil, false)
+			b.WriteString("enabled = false\n")
 		}
 	}
 	return strings.TrimLeft(b.String(), "\n"), unavailable
