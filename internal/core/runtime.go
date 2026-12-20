@@ -133,18 +133,7 @@ func (c *Core) resolveNextFallback(ctx context.Context, sess store.Session, trie
 	}
 
 	currentKey := targetKey(sess.Provider, sess.Profile)
-	start := 0
-	for i, entry := range chain {
-		provider, profile, err := c.resolveFallbackTarget(agent, entry)
-		if err != nil {
-			return "", "", false, err
-		}
-		if targetKey(provider, profile) == currentKey {
-			start = i + 1
-			break
-		}
-	}
-	for _, entry := range chain[start:] {
+	for _, entry := range chain {
 		provider, profile, err := c.resolveFallbackTarget(agent, entry)
 		if err != nil {
 			return "", "", false, err
