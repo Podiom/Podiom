@@ -53,6 +53,61 @@ func TestRotatingWriterRotatesDailyAndCleansRetention(t *testing.T) {
 	}
 }
 
+func TestRotatingWriterWriteAfterCloseSameDay(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Date(2026, 7, 1, 10, 0, 0, 0, time.Local)
+	w, err := NewRotatingWriter(dir, 7, func() time.Time { return now })
+	if err != nil {
+		t.Fatalf("new writer: %v", err)
+	}
+	if _, err := w.Write([]byte("before close\n")); err != nil {
+		t.Fatalf("write before close: %v", err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatalf("close: %v", err)
+	}
+	if _, err := w.Write([]byte("after close\n")); err != nil {
+		t.Fatalf("write after close: %v", err)
+	}
+
+	active, err := os.ReadFile(Path(dir))
+	if err != nil {
+		t.Fatalf("read active: %v", err)
+	}
+	if string(active) != "before close\nafter close\n" {
+		t.Fatalf("active = %q, want both lines", active)
+	}
+	dated := filepath.Join(dir, "podiomd-2026-07-01.log")
+	if _, err := os.Stat(dated); !os.IsNotExist(err) {
+		t.Fatalf("same day rotated log %s should not exist, stat err=%v", dated, err)
+	}
+
+	if err := w.Close(); err != nil {
+		t.Fatalf("second close: %v", err)
+	}
+	now = now.AddDate(0, 0, 1)
+	if _, err := w.Write([]byte("next day\n")); err != nil {
+		t.Fatalf("write next day: %v", err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatalf("final close: %v", err)
+	}
+	rotated, err := os.ReadFile(dated)
+	if err != nil {
+		t.Fatalf("read rotated log after rollover: %v", err)
+	}
+	if string(rotated) != "before close\nafter close\n" {
+		t.Fatalf("rotated = %q, want both lines from previous day", rotated)
+	}
+	active, err = os.ReadFile(Path(dir))
+	if err != nil {
+		t.Fatalf("read active after rollover: %v", err)
+	}
+	if string(active) != "next day\n" {
+		t.Fatalf("active after rollover = %q, want next day line", active)
+	}
+}
+
 func TestTailAndFollowReopensAfterRotation(t *testing.T) {
 	dir := t.TempDir()
 	path := Path(dir)

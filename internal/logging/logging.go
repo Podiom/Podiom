@@ -157,7 +157,7 @@ func (w *RotatingWriter) rotateIfNeededLocked() error {
 		}
 		w.file = nil
 	}
-	if w.currentDate != "" {
+	if w.currentDate != "" && w.currentDate != today {
 		if err := w.rotateActiveLocked(w.currentDate); err != nil {
 			return err
 		}
