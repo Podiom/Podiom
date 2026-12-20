@@ -30,6 +30,26 @@ func TestProfileHash(t *testing.T) {
 	}
 }
 
+func TestServerFromMapSortsNativeEnvVarsForStableProfiles(t *testing.T) {
+	cfg := map[string]any{"command": "codex", "env": map[string]any{
+		"D": "4", "B": "2", "E": "5", "A": "1", "C": "3",
+	}}
+	want := "A=1\nB=2\nC=3\nD=4\nE=5\n"
+	for i := 0; i < 50; i++ {
+		s := serverFromMap("codex", cfg, SourceCodex)
+		var got strings.Builder
+		for _, env := range s.EnvVars {
+			got.WriteString(env.Name)
+			got.WriteByte('=')
+			got.WriteString(env.Value)
+			got.WriteByte('\n')
+		}
+		if got.String() != want {
+			t.Fatalf("native env order = %q, want %q", got.String(), want)
+		}
+	}
+}
+
 func TestLoadUserFileReadsLegacyAuthEnvAndWritesEnvVars(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "mcp.yaml")
