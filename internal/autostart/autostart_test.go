@@ -1,9 +1,34 @@
 package autostart
 
 import (
+	"encoding/xml"
+	"io"
 	"strings"
 	"testing"
 )
+
+func TestRenderPlistIsWellFormedXML(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		opts Options
+	}{
+		{"ampersand in path", Options{PodiomdPath: "/Apps & Tools/podiomd"}},
+		{"ampersand in home", Options{PodiomdPath: "/bin/podiomd", PodiomHome: "/Data & Docs"}},
+		{"angle bracket", Options{PodiomdPath: "/Apps/<weird>/podiomd", PodiomHome: "/Data/<weird>"}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			decoder := xml.NewDecoder(strings.NewReader(string(renderPlist(tt.opts, "/Users/test"))))
+			for {
+				if _, err := decoder.Token(); err != nil {
+					if err == io.EOF {
+						break
+					}
+					t.Fatal(err)
+				}
+			}
+		})
+	}
+}
 
 func TestRenderPlistContainsRequiredKeys(t *testing.T) {
 	out := string(renderPlist(Options{PodiomdPath: "/usr/local/bin/podiomd"}, "/Users/test"))
