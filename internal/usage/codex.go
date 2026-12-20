@@ -99,6 +99,13 @@ func codexBaseURL(homeDir string) string {
 		if strings.HasPrefix(line, "#") {
 			continue
 		}
+		// chatgpt_base_url is a root-table key, and TOML puts every root key
+		// before the first table header. Stopping here keeps a per-profile or
+		// per-provider override from being read as the global one — that would
+		// send the account's bearer token to a host the user never selected.
+		if strings.HasPrefix(line, "[") {
+			break
+		}
 		key, value, ok := strings.Cut(line, "=")
 		if !ok || strings.TrimSpace(key) != "chatgpt_base_url" {
 			continue
