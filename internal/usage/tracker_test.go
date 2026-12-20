@@ -181,6 +181,26 @@ func TestTrackerIngestPassive(t *testing.T) {
 	}
 }
 
+func TestTrackerIngestPassiveClearsFetchError(t *testing.T) {
+	tr := New(Options{Profiles: func() []config.Profile { return nil }})
+	tr.cache["codex"] = Snapshot{
+		Status:      StatusError,
+		Error:       "unexpected status 500",
+		NextRetryAt: time.Now().Add(time.Minute),
+	}
+	tr.IngestPassive("codex", config.ProviderCodex, adapter.RateStatus{
+		Windows: []adapter.RateWindow{{Key: WindowPrimary, UsedPercent: 55}},
+	})
+
+	snap := tr.Snapshots()[0]
+	if snap.Status != StatusOK || snap.Error != "" || !snap.NextRetryAt.IsZero() {
+		t.Fatalf("passive update retained failure state: %+v", snap)
+	}
+	if len(snap.Windows) != 1 || snap.Windows[0].Key != WindowPrimary || snap.Windows[0].UsedPercent != 55 {
+		t.Fatalf("unexpected passive windows: %+v", snap.Windows)
+	}
+}
+
 func TestTrackerNoTokenInJSON(t *testing.T) {
 	isolateHome(t)
 	var hits int32

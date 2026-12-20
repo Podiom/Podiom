@@ -616,6 +616,7 @@ func (t *Tracker) IngestPassive(profile string, provider config.Provider, rs ada
 	snap.Profile = profile
 	snap.Provider = provider
 	snap.Status = StatusOK
+	snap.Error = ""
 	snap.Source = SourcePassive
 	snap.Windows = windows
 	snap.FetchedAt = time.Now()
