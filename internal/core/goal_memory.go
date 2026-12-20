@@ -248,8 +248,12 @@ func (c *Core) CommitGoalMemory(ctx context.Context, input CommitGoalMemoryInput
 		if err := checkText("memory item title", upsert.Title, maxMemoryTitleChars, true); err != nil {
 			return store.GoalMemory{}, err
 		}
-		for label, value := range map[string]string{"detail": upsert.Detail, "rationale": upsert.Rationale, "evidence": upsert.Evidence} {
-			if err := checkText(label, value, maxMemoryDetailChars, false); err != nil {
+		for _, field := range []struct{ label, value string }{
+			{"detail", upsert.Detail},
+			{"rationale", upsert.Rationale},
+			{"evidence", upsert.Evidence},
+		} {
+			if err := checkText(field.label, field.value, maxMemoryDetailChars, false); err != nil {
 				return store.GoalMemory{}, err
 			}
 		}
