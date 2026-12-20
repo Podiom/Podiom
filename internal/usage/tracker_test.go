@@ -138,6 +138,47 @@ func TestTrackerRateLimitGate(t *testing.T) {
 	}
 }
 
+func TestTrackerSkippedRefreshPreservesBackoff(t *testing.T) {
+	isolateHome(t)
+	var hits int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		atomic.AddInt32(&hits, 1)
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	defer srv.Close()
+	restore := claudeUsageURL
+	claudeUsageURL = srv.URL
+	defer func() { claudeUsageURL = restore }()
+
+	dir := writeClaudeCreds(t, time.Now().Add(time.Hour).UnixMilli(), []string{"user:profile"})
+	profiles := []config.Profile{{Name: "work", Provider: config.ProviderClaude, ConfigDir: dir}}
+	tr := New(Options{Profiles: func() []config.Profile { return profiles }, HTTPClient: srv.Client()})
+	path := credentialPath(config.ProviderClaude, dir)
+	ctx := context.Background()
+
+	tr.Refresh(ctx, true)
+	gate := tr.backoff[path]
+	if !gate.After(time.Now()) || tr.failure[path] != 1 {
+		t.Fatalf("first failure: gate = %v, streak = %d", gate, tr.failure[path])
+	}
+
+	for range 4 {
+		tr.Refresh(ctx, false)
+	}
+	if got := atomic.LoadInt32(&hits); got != 1 {
+		t.Fatalf("server received %d requests, want 1", got)
+	}
+	if got := tr.failure[path]; got != 1 {
+		t.Errorf("failure streak after skips = %d, want 1", got)
+	}
+	if got := tr.backoff[path]; !got.Equal(gate) {
+		t.Errorf("backoff moved from %v to %v without a fetch", gate, got)
+	}
+	if got := snapshotFor(t, tr, "work").NextRetryAt; !got.Equal(gate) {
+		t.Errorf("published retry time = %v, want %v", got, gate)
+	}
+}
+
 func TestTrackerBackoffProgression(t *testing.T) {
 	tr := New(Options{Profiles: func() []config.Profile { return nil }})
 	path := "/x"
