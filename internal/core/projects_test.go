@@ -699,6 +699,36 @@ func TestUpdateTaskValidatesProjectMove(t *testing.T) {
 	}
 }
 
+func TestUpdateTaskRejectsBlankTitle(t *testing.T) {
+	ctx := context.Background()
+	c, _, cleanup := newScheduledTestCore(t)
+	defer cleanup()
+
+	task, err := c.CreateTask(ctx, store.Task{Title: "Draft docs"})
+	if err != nil {
+		t.Fatalf("create task: %v", err)
+	}
+
+	for _, title := range []string{"", "   ", "\t\n"} {
+		task.Title = title
+		if _, err := c.UpdateTask(ctx, task); err == nil || err.Error() != "task title is required" {
+			t.Errorf("update with title %q: err = %v, want task title is required", title, err)
+		}
+	}
+	stored, err := c.GetTask(ctx, task.ID)
+	if err != nil {
+		t.Fatalf("get task: %v", err)
+	}
+	if stored.Title != "Draft docs" {
+		t.Errorf("title after rejected updates = %q, want Draft docs", stored.Title)
+	}
+
+	task.Title = "  Final docs  "
+	if _, err := c.UpdateTask(ctx, task); err != nil {
+		t.Fatalf("update with a real title: %v", err)
+	}
+}
+
 func TestUpdateTaskLocksContentAfterSessionButAllowsStatus(t *testing.T) {
 	ctx := context.Background()
 	c, _, cleanup := newScheduledTestCore(t)

@@ -395,6 +395,9 @@ func (c *Core) UpdateTask(ctx context.Context, task store.Task) (store.Task, err
 	} else if hasSession && taskChangesLockedFields(existing, task) {
 		return store.Task{}, fmt.Errorf("task %q already has a session; only status can be changed", task.ID)
 	}
+	if strings.TrimSpace(task.Title) == "" {
+		return store.Task{}, fmt.Errorf("task title is required")
+	}
 	if err := validateTaskProvider(task); err != nil {
 		return store.Task{}, err
 	}
