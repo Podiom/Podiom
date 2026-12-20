@@ -66,11 +66,14 @@ func formatUsageTable(w io.Writer, snaps []usage.Snapshot) {
 		}
 		fmt.Fprintf(w, "%s  [%s]  plan=%s  status=%s\n", name, snap.Provider, plan, snap.Status)
 
-		if snap.Status != usage.StatusOK {
-			if snap.Error != "" {
-				fmt.Fprintf(w, "  %s\n", snap.Error)
-			}
+		if snap.Error != "" {
+			fmt.Fprintf(w, "  %s\n", snap.Error)
+		}
+		if snap.Status != usage.StatusOK && len(snap.Windows) == 0 {
 			continue
+		}
+		if snap.Stale && len(snap.Windows) > 0 {
+			fmt.Fprintln(w, "  last known usage:")
 		}
 		tw := tabwriter.NewWriter(w, 0, 2, 2, ' ', 0)
 		for _, win := range snap.Windows {
@@ -190,7 +193,7 @@ func newUsageTokensCmd(addr *string) *cobra.Command {
 
 // TokenStats holds aggregated token usage.
 type TokenStats struct {
-	TotalSessions int              `json:"total_sessions"`
+	TotalSessions int                `json:"total_sessions"`
 	Total         store.SessionUsage `json:"total"`
 	ByAgent       []AgentTokenStats  `json:"by_agent"`
 }
