@@ -217,9 +217,9 @@ Two states are shown separately, because they mean different things. A dot marks
 notification not yet seen. An accent marks an actionable one still waiting on the
 user. Reading an ask does not answer it.
 
-The badge counts only what needs the user — unread notifications marked important or
-critical. Counting every unread row would leave it permanently lit by routine progress
-and run activity, which is precisely the signal it exists to carry.
+The badge counts important or critical notifications that are both unread and
+unresolved. Answering a request elsewhere clears it from the badge while leaving
+it unread in the Notification Center.
 
 Toasts follow the same rule: an arriving notification interrupts only if it is
 important or critical, and its wording comes from the daemon rather than being written

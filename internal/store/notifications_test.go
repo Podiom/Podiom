@@ -319,6 +319,37 @@ func TestResolveNotificationIsGuarded(t *testing.T) {
 	}
 }
 
+func TestAttentionCountExcludesResolvedNotifications(t *testing.T) {
+	db := newNotificationTestStore(t)
+	ctx := context.Background()
+
+	ask, err := db.CreateNotification(ctx, Notification{
+		Type: "goal.action_requested", Category: "goals", Title: "Alice needs your help",
+		Importance: NotificationImportant, Actionable: true,
+		ResourceKind: "goal_action_item", ResourceID: "item-1",
+	})
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	if count, err := db.CountAttentionNotifications(ctx); err != nil || count != 1 {
+		t.Fatalf("attention before resolve = %d, %v, want 1, nil", count, err)
+	}
+
+	if _, err := db.ResolveNotificationsByResource(ctx, ask.ResourceKind, ask.ResourceID); err != nil {
+		t.Fatalf("resolve by resource: %v", err)
+	}
+	got, err := db.GetNotification(ctx, ask.ID)
+	if err != nil {
+		t.Fatalf("get after resolve: %v", err)
+	}
+	if got.ResolvedAt == "" || got.ReadAt != "" {
+		t.Fatalf("want resolved but unread, got ResolvedAt=%q ReadAt=%q", got.ResolvedAt, got.ReadAt)
+	}
+	if count, err := db.CountAttentionNotifications(ctx); err != nil || count != 0 {
+		t.Errorf("attention after resolve = %d, %v, want 0, nil", count, err)
+	}
+}
+
 // TestResolveNotificationsByResource covers notification state following the
 // domain: handling an access request anywhere clears every notification about it,
 // and leaves notifications about other objects alone.
