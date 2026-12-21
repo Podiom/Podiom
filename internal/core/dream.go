@@ -302,7 +302,7 @@ func (c *Core) dreamDue(ctx context.Context, name string, dueAt time.Time) bool 
 	}
 	last, err := c.store.LastSuccessfulDream(ctx, name)
 	if err == nil {
-		if ran, perr := time.Parse(time.RFC3339, last.RanAt); perr == nil && !ran.Before(dueAt) {
+		if ran, perr := time.Parse(time.DateTime, last.RanAt); perr == nil && !ran.Before(dueAt) {
 			return false // already dreamed since today's dream time
 		}
 	} else if !errors.Is(err, store.ErrNotFound) {

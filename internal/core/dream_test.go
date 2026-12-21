@@ -398,4 +398,17 @@ func TestDreamDueMatrix(t *testing.T) {
 	if c.dreamDue(ctx, "due", futureAt) {
 		t.Fatal("should not be due before the dream time")
 	}
+
+	// New work after a successful dream must wait for the next scheduled time.
+	dream, err := c.store.CreateDream(ctx, store.Dream{AgentName: "due", Trigger: store.DreamNightly})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.store.FinishDream(ctx, dream.ID, store.DreamSuccess, "", "", 0, 0, 0, nil); err != nil {
+		t.Fatal(err)
+	}
+	seedExchange(t, c, "due", "Later", "user", "assistant")
+	if c.dreamDue(ctx, "due", dueAt) {
+		t.Fatal("should not be due after a successful dream since the scheduled time")
+	}
 }
