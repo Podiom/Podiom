@@ -659,6 +659,10 @@ func (s *Store) ListMessages(ctx context.Context, sessionID string) ([]Message, 
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
+	return s.withMessageAttachments(ctx, sessionID, messages)
+}
+
+func (s *Store) withMessageAttachments(ctx context.Context, sessionID string, messages []Message) ([]Message, error) {
 	attachments, err := s.ListAttachmentsForSession(ctx, sessionID)
 	if err != nil {
 		return nil, err

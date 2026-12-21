@@ -116,9 +116,21 @@ func TestGoalRunDetailIsBoundToGoalAndTurn(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create run: %v", err)
 	}
-	messages, err := srv.core.Store().AppendMessages(ctx, sess.ID, []store.Message{{Role: store.RoleUser, Content: "review"}, {Role: store.RoleAssistant, Content: "done"}})
+	db := srv.core.Store()
+	for _, id := range []string{"review-photo", "later-photo"} {
+		if _, err := db.CreateAttachment(ctx, store.Attachment{ID: id, SessionID: sess.ID, Name: id + ".jpg", MIMEType: "image/jpeg", SizeBytes: 100, Width: 10, Height: 10}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	messages, err := db.AppendUserMessage(ctx, sess.ID, "review", []string{"review-photo"})
 	if err != nil {
-		t.Fatalf("append messages: %v", err)
+		t.Fatal(err)
+	}
+	if _, err := db.AppendMessages(ctx, sess.ID, []store.Message{{Role: store.RoleAssistant, Content: "done"}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.AppendUserMessage(ctx, sess.ID, "next turn", []string{"later-photo"}); err != nil {
+		t.Fatal(err)
 	}
 	if _, err := srv.core.Store().SetGoalRunTurn(ctx, run.ID, messages[0].ID); err != nil {
 		t.Fatalf("set run turn: %v", err)
@@ -142,6 +154,13 @@ func TestGoalRunDetailIsBoundToGoalAndTurn(t *testing.T) {
 	}
 	if detail.Run.ID != run.ID || len(detail.Messages) != 2 || len(detail.Events) != 1 || !detail.TranscriptAvailable {
 		t.Fatalf("run detail = %+v", detail)
+	}
+
+	if got := detail.Messages[0].Attachments; len(got) != 1 || got[0].ID != "review-photo" {
+		t.Fatalf("review attachments = %+v", got)
+	}
+	if got := detail.Messages[1].Attachments; len(got) != 0 {
+		t.Fatalf("unexpected assistant attachments = %+v", got)
 	}
 
 	req = httptest.NewRequest(http.MethodGet, "/api/goals/"+other.ID+"/runs/"+run.ID, nil)
