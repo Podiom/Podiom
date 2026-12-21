@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -255,7 +256,14 @@ func releaseNumber(v string) ([3]uint64, bool) {
 func fetchRelease(ctx context.Context, opts Options) (release, error) {
 	endpoint := strings.TrimRight(opts.APIBase, "/") + "/latest"
 	if opts.Version != "" && opts.Version != "latest" {
-		endpoint = strings.TrimRight(opts.APIBase, "/") + "/tags/" + opts.Version
+		// Escape the tag: it reaches us straight from `--version` and from the
+		// POST /api/update/apply body. Interpolated raw, a tag like
+		// "../../../../owner/repo/releases/latest" walks the API path to another
+		// repository's release, and one containing "?" splits into a query
+		// string. Either way the archive and the SHA256SUMS we verify it against
+		// both come from the attacker's release, so the checksum check passes
+		// against the wrong binary and we install it.
+		endpoint = strings.TrimRight(opts.APIBase, "/") + "/tags/" + url.PathEscape(opts.Version)
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
