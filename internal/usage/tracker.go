@@ -278,6 +278,7 @@ func (t *Tracker) Refresh(ctx context.Context, force bool) []Snapshot {
 		path string
 		snap Snapshot
 	}
+	fetched := make(map[string]Snapshot, len(order))
 	results := make(chan result, len(order))
 	sem := make(chan struct{}, t.concurrent)
 	var wg sync.WaitGroup
@@ -286,7 +287,8 @@ func (t *Tracker) Refresh(ctx context.Context, force bool) []Snapshot {
 		grp := groups[path]
 		primary := grp[0]
 		if snap, skip := t.gateCheck(path, force); skip {
-			results <- result{path: path, snap: snap}
+			// Reuse the snapshot without counting it as another fetch for backoff.
+			fetched[path] = snap
 			continue
 		}
 		wg.Add(1)
@@ -306,7 +308,6 @@ func (t *Tracker) Refresh(ctx context.Context, force bool) []Snapshot {
 
 	go func() { wg.Wait(); close(results) }()
 
-	fetched := map[string]Snapshot{}
 	gates := map[string]time.Time{}
 	for r := range results {
 		fetched[r.path] = r.snap
