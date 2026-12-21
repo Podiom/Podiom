@@ -173,6 +173,13 @@ func (r *testRun) testStdio(ctx context.Context, server Server) {
 		if cmd.Process != nil {
 			_ = cmd.Process.Kill()
 		}
+		// Nothing reads responses any more, so keep draining stdout: without
+		// this the scanner goroutine blocks on a full channel and wg.Wait()
+		// below never returns.
+		go func() {
+			for range lines {
+			}
+		}()
 		cleanupDetail := "process stopped"
 		select {
 		case err := <-waitDone:
