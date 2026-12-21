@@ -81,6 +81,45 @@ func TestCommitGoalMemoryPreservesOmittedItemsAndAcknowledgesFeedback(t *testing
 	}
 }
 
+func TestCommitGoalMemoryValidatesItemTextInOrder(t *testing.T) {
+	ctx := context.Background()
+	c, _, cleanup := newScheduledTestCore(t)
+	defer cleanup()
+	if _, err := c.CreateAgent(ctx, CreateAgentRequest{Name: "lead", Provider: config.ProviderClaude}); err != nil {
+		t.Fatal(err)
+	}
+	goal, err := c.CreateGoal(ctx, store.Goal{Title: "Validate memory text", LeadAgent: "lead"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sess, _ := createGoalMemoryTestRun(t, c, goal, store.GoalRunPlanning)
+	tooLong := strings.Repeat("x", maxMemoryDetailChars+1)
+	for _, tc := range []struct {
+		field, detail, rationale, evidence string
+	}{
+		{"detail", tooLong, tooLong, tooLong},
+		{"rationale", "", tooLong, tooLong},
+		{"evidence", "", "", tooLong},
+	} {
+		t.Run(tc.field, func(t *testing.T) {
+			input := CommitGoalMemoryInput{
+				GoalID: goal.ID, SessionID: sess.ID, BaseRevision: 0, Outcome: "Reviewed memory.",
+				Upserts: []GoalMemoryUpsert{{
+					ID: "decision", Kind: store.GoalMemoryDecision, Title: "Example",
+					Detail: tc.detail, Rationale: tc.rationale, Evidence: tc.evidence,
+				}},
+			}
+			want := tc.field + " is limited to " + strconv.Itoa(maxMemoryDetailChars) + " characters"
+			for i := 0; i < 64; i++ {
+				_, err := c.CommitGoalMemory(ctx, input)
+				if err == nil || err.Error() != want {
+					t.Fatalf("attempt %d: error = %v, want %q", i+1, err, want)
+				}
+			}
+		})
+	}
+}
+
 func TestReadyGoalReviewUsesFreshContextAndCompletePendingFeedback(t *testing.T) {
 	ctx := context.Background()
 	c, fake, cleanup := newScheduledTestCore(t)
