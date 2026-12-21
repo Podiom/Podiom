@@ -141,6 +141,9 @@ func (c *Core) validateAgentTargets(agent store.Agent) error {
 	if agent.PermissionMode != "" && !config.KnownPermission(agent.PermissionMode) {
 		return fmt.Errorf("unknown permission_mode %q (want %s)", agent.PermissionMode, config.PermissionModesLabel())
 	}
+	if agent.Effort != "" && !validEffort(agent.Effort) {
+		return fmt.Errorf("unknown effort %q", agent.Effort)
+	}
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 	if agent.Profile != "" {
