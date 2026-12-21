@@ -195,9 +195,13 @@ func setSequenceChild(mapping *yaml.Node, key string, values []string) bool {
 			mapping.Content = append(mapping.Content[:i], mapping.Content[i+2:]...)
 			return true
 		}
-		if sequenceEqual(mapping.Content[i+1], values) {
+		old := mapping.Content[i+1]
+		if sequenceEqual(old, values) {
 			return false
 		}
+		seq.HeadComment = old.HeadComment
+		seq.LineComment = old.LineComment
+		seq.FootComment = old.FootComment
 		mapping.Content[i+1] = seq
 		return true
 	}

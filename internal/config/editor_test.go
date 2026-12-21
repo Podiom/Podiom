@@ -70,6 +70,35 @@ func TestSetGlobalLeavesNonMappingFileUntouched(t *testing.T) {
 	}
 }
 
+func TestSetGlobalPreservesFallbackComment(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	raw := "global:\n  permission_timeout: 3m # keep timeout comment\n  fallback: [] # example fallback chain\n"
+	if err := os.WriteFile(path, []byte(raw), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := SetGlobal(path, Global{PermissionTimeout: "3m", Fallback: []string{"example-profile"}}); err != nil {
+		t.Fatal(err)
+	}
+	got := mustRead(t, path)
+	if !strings.Contains(got, "# keep timeout comment") {
+		t.Fatalf("neighboring timeout comment lost: %q", got)
+	}
+	if !strings.Contains(got, "# example fallback chain") {
+		t.Errorf("fallback comment lost: %q", got)
+	}
+	var decoded struct {
+		Global struct {
+			Fallback []string
+		}
+	}
+	if err := yaml.Unmarshal([]byte(got), &decoded); err != nil {
+		t.Fatal(err)
+	}
+	if f := decoded.Global.Fallback; len(f) != 1 || f[0] != "example-profile" {
+		t.Errorf("fallback = %v, want [example-profile]", f)
+	}
+}
+
 func TestSequenceEqual(t *testing.T) {
 	tests := []struct {
 		name   string
