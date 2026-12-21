@@ -339,6 +339,14 @@ func ImportCodex(path string) ([]Server, error) {
 		if enabled, ok := cfg["enabled"].(bool); ok && !enabled {
 			continue
 		}
+		// TOML lets the same env map be written either inline (env = { K = "v" })
+		// or as a child table ([<table>.env]); the child table parses as a sibling
+		// entry, so fold it back in.
+		if _, inline := cfg["env"]; !inline {
+			if env, ok := tables[table+".env"]; ok {
+				cfg["env"] = env
+			}
+		}
 		s := serverFromMap(name, cfg, SourceCodex)
 		s.CodexTablePath = table
 		if s.Name != "" {
