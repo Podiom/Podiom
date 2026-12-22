@@ -9,7 +9,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Podiom/Podiom/internal/adapter"
+	"github.com/Podiom/Podiom/internal/config"
+	"github.com/Podiom/Podiom/internal/core"
 	"github.com/Podiom/Podiom/internal/creds"
+	"github.com/Podiom/Podiom/internal/store"
 )
 
 func TestCredentialsListAndDelete(t *testing.T) {
@@ -217,5 +221,48 @@ func TestStoreCredentialValidation(t *testing.T) {
 	rr := postCredential(t, srv, `not json`)
 	if rr.Code != http.StatusBadRequest {
 		t.Fatalf("malformed body: %d, want 400", rr.Code)
+	}
+}
+
+// TestDeleteCredentialRefreshesCredentials pins the revocation half of the
+// credential-propagation contract. Storing a credential tells the long-lived
+// Codex app-server to re-read ExtraEnv; deleting one must too, or the revoked
+// secret stays exported in that process until the daemon restarts.
+func TestDeleteCredentialRefreshesCredentials(t *testing.T) {
+	home := t.TempDir()
+	paths := config.NewPaths(home)
+	if _, err := config.Scaffold(paths); err != nil {
+		t.Fatalf("scaffold: %v", err)
+	}
+	db, err := store.Open(paths.DB)
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	defer db.Close()
+	spy := &refreshCounterAdapter{Fake: adapter.NewFake()}
+	coreSvc, err := core.New(core.Options{Paths: paths, Store: db, Adapter: spy, Credentials: creds.New(paths.CredentialsYAML)})
+	if err != nil {
+		t.Fatalf("new core: %v", err)
+	}
+	srv := New(Options{Bind: "127.0.0.1", Port: 0, Core: coreSvc, Paths: paths})
+
+	req := httptest.NewRequest(http.MethodPost, "/api/credentials", bytes.NewBufferString(`{"name":"GITHUB_TOKEN","value":"tok_s3cret"}`))
+	rr := httptest.NewRecorder()
+	srv.handleCredentials(rr, req)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("store: %d %s", rr.Code, rr.Body.String())
+	}
+	if got := spy.calls.Load(); got != 1 {
+		t.Fatalf("RefreshCredentials after store = %d, want 1", got)
+	}
+
+	req = httptest.NewRequest(http.MethodDelete, "/api/credentials/GITHUB_TOKEN", nil)
+	rr = httptest.NewRecorder()
+	srv.handleCredential(rr, req)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("delete: %d %s", rr.Code, rr.Body.String())
+	}
+	if got := spy.calls.Load(); got != 2 {
+		t.Fatalf("RefreshCredentials after delete = %d, want 2: the revoked credential stays live in the running provider process", got)
 	}
 }
