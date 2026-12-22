@@ -2,6 +2,7 @@ package notify
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -26,11 +27,19 @@ const vapidFileName = "vapid.json"
 // to the old public key. The file is written 0600 as it holds a private key.
 func LoadOrCreateVAPIDKeys(dir string) (VAPIDKeys, error) {
 	path := filepath.Join(dir, vapidFileName)
-	if data, err := os.ReadFile(path); err == nil {
+	raw, err := os.ReadFile(path)
+	if err == nil {
 		var k VAPIDKeys
-		if err := json.Unmarshal(data, &k); err == nil && k.Public != "" && k.Private != "" {
-			return k, nil
+		if uerr := json.Unmarshal(raw, &k); uerr != nil {
+			return VAPIDKeys{}, fmt.Errorf("parse vapid keys %s: %w", path, uerr)
 		}
+		if k.Public == "" || k.Private == "" {
+			return VAPIDKeys{}, fmt.Errorf("vapid keys %s are incomplete", path)
+		}
+		return k, nil
+	}
+	if !errors.Is(err, os.ErrNotExist) {
+		return VAPIDKeys{}, fmt.Errorf("read vapid keys %s: %w", path, err)
 	}
 
 	priv, pub, err := webpush.GenerateVAPIDKeys()
