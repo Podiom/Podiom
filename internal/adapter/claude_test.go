@@ -511,6 +511,52 @@ func TestParseClaudeRateLimitEvent(t *testing.T) {
 	}
 }
 
+func TestParseClaudeJSONArrayAnswer(t *testing.T) {
+	const answer = `[{"name":"alpha","port":80},{"name":"beta","port":443}]`
+	for _, tt := range []struct {
+		name string
+		line string
+		want string
+	}{
+		{"result", `{"type":"result","result":"[{\"name\":\"alpha\",\"port\":80},{\"name\":\"beta\",\"port\":443}]"}`, answer},
+		{"assistant", `{"type":"assistant","message":{"content":[{"type":"text","text":"[{\"name\":\"alpha\",\"port\":80},{\"name\":\"beta\",\"port\":443}]"}]}}`, answer},
+		{"mixed", `{"type":"result","result":"[{\"question\":\"Which region?\"},{\"name\":\"beta\"}]"}`, `[{"question":"Which region?"},{"name":"beta"}]`},
+		{"blank", `{"type":"result","result":"[{\"question\":\"   \"}]"}`, `[{"question":"   "}]`},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			events := parseClaudeLineForTest(t, tt.line)
+			if len(events) != 1 || events[0].Kind != EventAssistantMessage || events[0].Content != tt.want {
+				t.Fatalf("events = %+v, want only an assistant message with %q", events, tt.want)
+			}
+		})
+	}
+}
+
+func TestParseClaudeJSONQuestions(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		line string
+	}{
+		{"bare", `{"type":"result","result":"[{\"question\":\"Which region?\",\"options\":[{\"label\":\"eu\"}]}]"}`},
+		{"wrapped", `{"type":"result","result":"{\"questions\":[{\"question\":\"Which region?\",\"options\":[{\"label\":\"eu\"}]}]}"}`},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			events := parseClaudeLineForTest(t, tt.line)
+			if len(events) != 1 || events[0].Kind != EventUserInputRequest || events[0].UserInputRequest == nil {
+				t.Fatalf("events = %+v, want only a user input request", events)
+			}
+			req := events[0].UserInputRequest
+			if !req.EndsTurn || len(req.Questions) != 1 {
+				t.Fatalf("bad request: %+v", req)
+			}
+			q := req.Questions[0]
+			if q.Question != "Which region?" || len(q.Options) != 1 || q.Options[0].Label != "eu" {
+				t.Fatalf("bad question: %+v", q)
+			}
+		})
+	}
+}
+
 func TestParseClaudeRawQuestionsText(t *testing.T) {
 	input := strings.NewReader(`{"type":"assistant","message":{"content":[{"type":"text","text":"questions: [{\"question\":\"What do you want from \\\"testing roadmap\\\"?\",\"header\":\"Intent\",\"options\":[{\"label\":\"Draft a testing roadmap\",\"description\":\"Create a phased plan/document for what testing to build over time.\"},{\"label\":\"Roadmap for a specific project\",\"description\":\"Analyze an existing codebase and produce a tailored testing strategy.\"}],\"multiSelect\":false}]"}]}}
 `)
