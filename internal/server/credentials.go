@@ -169,5 +169,9 @@ func (s *Server) handleCredential(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, nil, err)
 		return
 	}
+	// Propagate the revocation the same way storing one is propagated: without
+	// this the long-lived Codex app-server keeps exporting the deleted secret
+	// until the daemon restarts. Claude re-reads credentials on its next turn.
+	s.core.RefreshCredentials()
 	writeJSON(w, map[string]string{"status": "deleted"}, nil)
 }
