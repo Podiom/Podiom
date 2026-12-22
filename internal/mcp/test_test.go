@@ -54,6 +54,24 @@ func TestMCPTestStdioTimeoutIncludesStderrTail(t *testing.T) {
 	}
 }
 
+func TestMCPTestStdioReturnsWhenServerKeepsLogging(t *testing.T) {
+	done := make(chan TestResult, 1)
+	go func() {
+		done <- TestServerWithTimeout(t.Context(), helperServer("stdio-chatty"), 2*time.Second)
+	}()
+	select {
+	case result := <-done:
+		if !result.OK {
+			t.Fatalf("result failed: %+v", result)
+		}
+		if result.ToolCount != 1 {
+			t.Fatalf("tool count = %d, want 1", result.ToolCount)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("TestServerWithTimeout never returned: the stdout reader is blocked")
+	}
+}
+
 func TestMCPTestHTTPJSONSuccess(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var req rpcMessage
@@ -155,6 +173,18 @@ func TestMCPTestHelper(t *testing.T) {
 		case "initialize":
 			_ = enc.Encode(rpcMessage{JSONRPC: "2.0", ID: req.ID, Result: mustRaw(`{"protocolVersion":"2024-11-05"}`)})
 		case "tools/list":
+			if mode == "stdio-chatty" {
+				// Answer, then flood stdout with more lines than the reader's
+				// channel holds. One write keeps the flood in a single burst.
+				var b strings.Builder
+				b.WriteString(`{"jsonrpc":"2.0","id":` + fmt.Sprint(rpcID(req.ID)) + `,"result":{"tools":[{"name":"ping"}]}}` + "\n")
+				for i := 0; i < 64; i++ {
+					b.WriteString(`{"jsonrpc":"2.0","method":"notifications/message","params":{"level":"info","data":"log line"}}` + "\n")
+				}
+				_, _ = os.Stdout.WriteString(b.String())
+				time.Sleep(10 * time.Second)
+				return
+			}
 			_ = enc.Encode(rpcMessage{JSONRPC: "2.0", ID: req.ID, Result: mustRaw(`{"tools":[{"name":"ping"}]}`)})
 		default:
 			_ = enc.Encode(rpcMessage{JSONRPC: "2.0", ID: req.ID, Error: mustRaw(`{"code":-32601,"message":"method not found"}`)})
