@@ -113,6 +113,8 @@ func TestBranchForNormalizesGitConfig(t *testing.T) {
 		{"trim direct branch", Git{DefaultBranch: "  stable  "}, "stable"},
 		{"default blank branch", Git{DefaultBranch: " \t "}, "main"},
 		{"normalize prefix key", Git{Branching: BranchingPerTask, BranchPrefixes: map[string]string{" Feature ": "feat/"}}, "feat/add-login"},
+		{"trim prefix value", Git{Branching: BranchingPerTask, BranchPrefixes: map[string]string{"feature": " feat/ "}}, "feat/add-login"},
+		{"blank prefix value falls back", Git{Branching: BranchingPerTask, BranchPrefixes: map[string]string{"feature": " \t "}}, "work/add-login"},
 		{"default prefixes", Git{Branching: BranchingPerTask}, "feature/add-login"},
 		{"canonical prefix wins", Git{Branching: BranchingPerTask, BranchPrefixes: map[string]string{" Feature ": "alias/", "feature": "feat/"}}, "feat/add-login"},
 	}
