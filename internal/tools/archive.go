@@ -5,6 +5,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"compress/gzip"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -201,7 +202,63 @@ func resolveEntry(dest, name string) (string, error) {
 	if err := checkArchivePath(name); err != nil {
 		return "", fmt.Errorf("archive entry %q: %w", name, err)
 	}
-	return filepath.Join(dest, filepath.FromSlash(path.Clean(name))), nil
+	target := filepath.Join(dest, filepath.FromSlash(path.Clean(name)))
+	// checkArchivePath is lexical, so it cannot see a symlink an EARLIER entry
+	// already wrote. "a -> ." followed by "a/b -> .." walks the extraction out
+	// of dest without any entry name containing "..". Resolve what is actually
+	// on disk before trusting the path.
+	parent, err := resolvedParent(dest, target)
+	if err != nil {
+		return "", fmt.Errorf("archive entry %q: %w", name, err)
+	}
+	if !withinDir(dest, parent) {
+		return "", fmt.Errorf("archive entry %q escapes the extraction directory through a symlink", name)
+	}
+	return target, nil
+}
+
+// resolvedParent returns target's parent directory with every symlink already
+// written resolved. Entries arrive parent-first, but a tar need not include its
+// directories, so it walks up to the deepest ancestor that exists and resolves
+// that — anything below it has yet to be created and so cannot be a symlink.
+func resolvedParent(dest, target string) (string, error) {
+	p := filepath.Dir(target)
+	var pending []string
+	for {
+		resolved, err := filepath.EvalSymlinks(p)
+		if err == nil {
+			// Components that do not exist yet cannot be symlinks, so putting
+			// them back on lexically is safe — and necessary, or a link would
+			// be judged relative to the wrong directory.
+			for i := len(pending) - 1; i >= 0; i-- {
+				resolved = filepath.Join(resolved, pending[i])
+			}
+			return resolved, nil
+		}
+		if !errors.Is(err, os.ErrNotExist) {
+			return "", err
+		}
+		next := filepath.Dir(p)
+		if next == p || len(next) < len(dest) {
+			// Walked past dest without finding anything: dest itself is gone.
+			return "", fmt.Errorf("extraction directory %s is missing", dest)
+		}
+		pending = append(pending, filepath.Base(p))
+		p = next
+	}
+}
+
+// withinDir reports whether p is dir itself or sits underneath it. dir is
+// resolved first so a symlinked TMPDIR does not read as an escape.
+func withinDir(dir, p string) bool {
+	root, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return false
+	}
+	if p == root {
+		return true
+	}
+	return strings.HasPrefix(p, root+string(os.PathSeparator))
 }
 
 // writeEntry copies one regular file out of an archive, refusing to exceed the
@@ -247,6 +304,17 @@ func writeSymlink(dest, name, link, target string) error {
 	resolved := path.Join(path.Dir(path.Clean(name)), link)
 	if resolved == ".." || strings.HasPrefix(resolved, "../") {
 		return fmt.Errorf("archive entry %q points outside the archive (target %q)", name, link)
+	}
+	// The check above is lexical and assumes every parent is a real directory.
+	// If an earlier entry made one of them a symlink, the link lands somewhere
+	// else entirely, so resolve the parent on disk and re-check where this link
+	// would actually point.
+	parent, err := resolvedParent(dest, target)
+	if err != nil {
+		return fmt.Errorf("archive entry %q: %w", name, err)
+	}
+	if !withinDir(dest, filepath.Join(parent, filepath.FromSlash(link))) {
+		return fmt.Errorf("archive entry %q points outside the extraction directory (target %q)", name, link)
 	}
 	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 		return err
