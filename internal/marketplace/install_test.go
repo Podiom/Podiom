@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/Podiom/Podiom/internal/skills"
@@ -152,6 +153,45 @@ func TestInstall_UnmanagedCollisionAborts(t *testing.T) {
 	// The hand-placed file must be untouched (FR-16).
 	if b, _ := os.ReadFile(filepath.Join(roots.Agents, "hello-skill", "SKILL.md")); string(b) != "hand placed" {
 		t.Fatalf("unmanaged skill was modified")
+	}
+}
+
+func TestInstall_SameNameDifferentOwnerDoesNotOverwrite(t *testing.T) {
+	acme := &mockRepo{
+		owner: "acme", repo: "skills", sha: "sha-acme",
+		files: map[string]string{
+			"skills/hello/SKILL.md": "---\nname: Hello Skill\ndescription: acme\n---\nACME BODY\n",
+		},
+	}
+	other := &mockRepo{
+		owner: "other", repo: "pack", sha: "sha-other",
+		files: map[string]string{
+			"hello/SKILL.md": "---\nname: Hello Skill\ndescription: other\n---\nOTHER BODY\n",
+		},
+	}
+	gh := newMockGitHub(t, acme, other)
+	svc := newTestService(t, gh.URL)
+	ctx := context.Background()
+
+	first, err := svc.Install(ctx, InstallRequest{Registry: RegistryGitHub, ID: "acme/skills/skills/hello", Acknowledge: true})
+	if err != nil {
+		t.Fatalf("first install: %v", err)
+	}
+	second, err := svc.Install(ctx, InstallRequest{Registry: RegistryGitHub, ID: "other/pack/hello", Acknowledge: true})
+	if err != nil {
+		t.Fatalf("second install: %v", err)
+	}
+	if second.Name == first.Name {
+		t.Fatalf("second install reused directory %q", second.Name)
+	}
+	roots, _ := skills.DefaultRoots()
+	b, _ := os.ReadFile(filepath.Join(roots.Agents, first.Name, "SKILL.md"))
+	if !strings.Contains(string(b), "ACME BODY") {
+		t.Fatalf("first skill overwritten; SKILL.md = %q", b)
+	}
+	entry, ok, err := svc.lock.Get(first.Name)
+	if err != nil || !ok || entry.Owner != "acme" || entry.Repo != "skills" {
+		t.Fatalf("first lock entry changed: %+v ok=%v err=%v", entry, ok, err)
 	}
 }
 
