@@ -841,6 +841,15 @@ func parseClaudeLineWithOptions(line []byte, opts claudeStreamOptions) ([]Event,
 			}
 		}
 	case "result":
+		// Billed usage only: this line's `usage` is the run's cumulative total,
+		// which is what a turn's billing wants and what a window snapshot must
+		// never be read from (see claudeContextEvent). Emitted before the terminal
+		// classifications below because a run that died on a rate limit or a
+		// signed-out account still spent those tokens, and core stops reading the
+		// turn's events at EventRateLimited.
+		if usageEvent, ok := claudeTurnUsageEvent(raw); ok {
+			events = append(events, usageEvent)
+		}
 		if claudeResultRateLimited(raw) {
 			events = append(events, Event{Kind: EventRateLimited, Content: firstString(raw, "result", "content")})
 			return events, nil
@@ -858,12 +867,6 @@ func parseClaudeLineWithOptions(line []byte, opts claudeStreamOptions) ([]Event,
 			} else {
 				events = append(events, Event{Kind: EventAssistantMessage, Content: text})
 			}
-		}
-		// Billed usage only: this line's `usage` is the run's cumulative total,
-		// which is what a turn's billing wants and what a window snapshot must
-		// never be read from (see claudeContextEvent).
-		if usageEvent, ok := claudeTurnUsageEvent(raw); ok {
-			events = append(events, usageEvent)
 		}
 	case "api_retry":
 		if claudeRateLimited(raw) {
