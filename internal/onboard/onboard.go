@@ -651,7 +651,7 @@ func sanitizeName(name string) string {
 			lastDash = true
 		}
 	}
-	out := strings.Trim(b.String(), "-.")
+	out := strings.Trim(b.String(), "-._")
 	if out == "" {
 		return "juno"
 	}
