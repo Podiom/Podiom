@@ -81,7 +81,9 @@ Turning Git **off** never removes `.git`. The checkout stays exactly as it is
 and Podiom simply stops acting on it.
 
 `branching: direct` commits to the default branch. `branching: branch-per-task`
-puts each piece of work on its own branch, named `<prefix><slug>`.
+puts each piece of work on its own branch, named `<prefix><slug>`. Leading and
+trailing whitespace in a configured prefix is ignored; a blank prefix falls
+back to `work/`.
 `commit: ask` means the agent commits only when you ask; `commit: auto` lets it
 commit its own completed work.
 

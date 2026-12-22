@@ -133,7 +133,7 @@ func normalizeGit(g *Git) *Git {
 		kind := strings.ToLower(strings.TrimSpace(key))
 		// Prefer an exact key over aliases. Sorting keeps ties stable.
 		if _, exists := out.BranchPrefixes[kind]; !exists || key == kind {
-			out.BranchPrefixes[kind] = prefixes[key]
+			out.BranchPrefixes[kind] = strings.TrimSpace(prefixes[key])
 		}
 	}
 	return &out
