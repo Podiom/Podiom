@@ -174,7 +174,10 @@ func (s *Store) ListMessagesForGoalRun(ctx context.Context, run GoalRun) ([]Mess
 		}
 		out = append(out, msg)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return s.withMessageAttachments(ctx, run.SessionID, out)
 }
 
 const goalRunSelect = `SELECT id, goal_id, session_id, COALESCE(turn_message_id, 0), kind,
