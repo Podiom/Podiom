@@ -111,6 +111,10 @@ func linkOne(unionDir string, e entry) LinkAction {
 			act.Status = "linked"
 		} else if cur == e.realPath {
 			act.Status = "exists" // already points at this skill
+		} else if existing, ok := readSkillBody(link); ok && normalizeBody(existing) != normalizeBody(e.body) {
+			// The union already links a different skill of this name (S11).
+			act.Status = "conflict"
+			act.Detail = "same-named skill with differing content already in union"
 		} else {
 			act.Status = "exists"
 			act.Detail = "union entry already links elsewhere; left untouched"
