@@ -556,6 +556,26 @@ func TestPickupDueGoalReviews(t *testing.T) {
 	}
 }
 
+func TestCreateRejectsBothCronAndEvery(t *testing.T) {
+	for _, every := range []string{"6h", "null"} {
+		t.Run(every, func(t *testing.T) {
+			s, _, _, cleanup := newTestScheduler(t)
+			defer cleanup()
+
+			_, err := s.Create(context.Background(), CreateParams{
+				Name: "digest", Agent: "jared", Body: "Summarise the inbox.",
+				Cron: "0 9 * * *", Every: every,
+			})
+			if err == nil || !strings.Contains(err.Error(), "only one of cron or every") {
+				t.Errorf("Create() error = %v, want a cadence conflict", err)
+			}
+			if _, err := os.Stat(s.pathFor("digest")); !os.IsNotExist(err) {
+				t.Errorf("stat after rejected create = %v, want no schedule file", err)
+			}
+		})
+	}
+}
+
 func TestCreatePersistsWildcardCron(t *testing.T) {
 	const spec = "*/15 * * * *"
 	s, _, _, cleanup := newTestScheduler(t)
