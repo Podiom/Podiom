@@ -4,19 +4,123 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"encoding/json"
+	"fmt"
 	"log/slog"
 	"math"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/Podiom/Podiom/internal/config"
 	"github.com/Podiom/Podiom/internal/projects"
 )
+
+func TestListReposPaginatesInstallations(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		counts     []int
+		wantPages  []string
+		failSecond bool
+	}{
+		{name: "multiple installations", counts: []int{150, 2}, wantPages: []string{"1:1", "1:2", "2:1"}},
+		{name: "exact page size", counts: []int{100}, wantPages: []string{"1:1", "1:2"}},
+		{name: "empty installation", counts: []int{0}, wantPages: []string{"1:1"}},
+		{name: "later page error", counts: []int{150}, wantPages: []string{"1:1", "1:2"}, failSecond: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var mu sync.Mutex
+			var pages []string
+			api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				if r.URL.Path == "/user/installations" {
+					installations := make([]map[string]int, len(tc.counts))
+					for i := range tc.counts {
+						installations[i] = map[string]int{"id": i + 1}
+					}
+					_ = json.NewEncoder(w).Encode(map[string]any{"installations": installations})
+					return
+				}
+				var inst int
+				if _, err := fmt.Sscanf(r.URL.Path, "/user/installations/%d/repositories", &inst); err != nil || inst < 1 || inst > len(tc.counts) {
+					http.NotFound(w, r)
+					return
+				}
+				query := r.URL.Query()
+				page := 1
+				if query.Get("page") != "" {
+					var err error
+					page, err = strconv.Atoi(query.Get("page"))
+					if err != nil || page < 1 {
+						http.Error(w, "invalid page", http.StatusBadRequest)
+						return
+					}
+				}
+				if query.Get("per_page") != "100" {
+					http.Error(w, "unexpected page size", http.StatusBadRequest)
+					return
+				}
+				mu.Lock()
+				pages = append(pages, fmt.Sprintf("%d:%d", inst, page))
+				mu.Unlock()
+				if tc.failSecond && page == 2 {
+					http.Error(w, "unavailable", http.StatusServiceUnavailable)
+					return
+				}
+				repos := make([]map[string]any, 0)
+				n := tc.counts[inst-1]
+				for i := (page - 1) * 100; i < min(page*100, n); i++ {
+					name := fmt.Sprintf("repo-%d-%d", inst, i)
+					repos = append(repos, map[string]any{
+						"id": inst*1000 + i, "name": name, "full_name": "acme/" + name,
+						"owner": map[string]string{"login": "acme"}, "default_branch": "main",
+					})
+				}
+				_ = json.NewEncoder(w).Encode(map[string]any{"total_count": n, "repositories": repos})
+			}))
+			defer api.Close()
+			svc := New(Options{Config: config.GitHub{APIBase: api.URL}, Home: t.TempDir(), Client: api.Client()})
+			if err := svc.saveToken(tokenFile{AccessToken: "synthetic-token"}); err != nil {
+				t.Fatal(err)
+			}
+			got, err := svc.ListRepos(context.Background())
+			if tc.failSecond {
+				if err == nil || got != nil {
+					t.Fatalf("expected later page error and no partial result; got %d repos, err=%v", len(got), err)
+				}
+			} else {
+				if err != nil {
+					t.Fatal(err)
+				}
+				index := 0
+				for i, count := range tc.counts {
+					for j := 0; j < count; j++ {
+						name := fmt.Sprintf("repo-%d-%d", i+1, j)
+						want := Repo{ID: int64((i+1)*1000 + j), Owner: "acme", Name: name, FullName: "acme/" + name, DefaultBranch: "main"}
+						if index >= len(got) || got[index] != want {
+							t.Fatalf("repository %d missing or wrong; got %d repos, want %s", index, len(got), want.FullName)
+						}
+						index++
+					}
+				}
+				if len(got) != index {
+					t.Fatalf("got %d repos, want %d", len(got), index)
+				}
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			if strings.Join(pages, ",") != strings.Join(tc.wantPages, ",") {
+				t.Fatalf("requests = %v, want %v", pages, tc.wantPages)
+			}
+		})
+	}
+}
 
 func TestExtractZipSnapshotStripsGitHubTopLevel(t *testing.T) {
 	var buf bytes.Buffer
