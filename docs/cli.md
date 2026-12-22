@@ -564,6 +564,9 @@ podiom profiles delete work --yes
 | `update <name>` | Update an existing profile. |
 | `delete <name>` | Delete a profile (prompts for confirmation unless `--yes`). |
 
+Before deleting the global default profile or changing its provider, select
+a different default profile or clear `global.profile`.
+
 Flags for `create` and `update`:
 
 | Flag | Description |

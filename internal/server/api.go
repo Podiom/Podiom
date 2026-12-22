@@ -348,6 +348,9 @@ func (s *Server) ensureProfileUnused(name string) error {
 	if err != nil {
 		return err
 	}
+	if cfg.Global.Profile == name {
+		return errors.New("profile is the global default profile")
+	}
 	for _, entry := range cfg.Global.Fallback {
 		if entry == name {
 			return errors.New("profile is used in the global fallback chain")
