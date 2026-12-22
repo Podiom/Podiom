@@ -505,10 +505,17 @@ func carryWindows(prev, next Snapshot) Snapshot {
 	if len(next.Windows) > 0 {
 		// A gate-skipped round republishes its own earlier windows; they are real
 		// but no longer fresh.
-		next.Stale = true
-		if next.WindowsFetchedAt.IsZero() {
-			next.WindowsFetchedAt = next.FetchedAt
+		at := next.WindowsFetchedAt
+		if at.IsZero() {
+			at = next.FetchedAt
 		}
+		if time.Since(at) > staleCarryMax {
+			next.Windows = nil
+			next.Credits = nil
+			return next
+		}
+		next.Stale = true
+		next.WindowsFetchedAt = at
 		return next
 	}
 	if !carryableStatus(next.Status) || len(prev.Windows) == 0 {

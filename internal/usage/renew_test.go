@@ -214,6 +214,31 @@ func TestCarryWindowsRules(t *testing.T) {
 		})
 	}
 
+	for _, tc := range []struct {
+		name                        string
+		fetchedAt, windowsFetchedAt time.Time
+		wantCarry                   bool
+	}{
+		{"recent republished windows are kept", now, now.Add(-time.Minute), true},
+		{"expired republished windows are dropped", now, aged.WindowsFetchedAt, false},
+		{"old republished windows without a separate timestamp are dropped", aged.WindowsFetchedAt, time.Time{}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			next := Snapshot{
+				Status: StatusRateLimited, NextRetryAt: now.Add(2 * time.Hour),
+				Windows: prev.Windows, Credits: prev.Credits,
+				FetchedAt: tc.fetchedAt, WindowsFetchedAt: tc.windowsFetchedAt,
+			}
+			got := carryWindows(prev, next)
+			if (len(got.Windows) > 0) != tc.wantCarry || (got.Credits != nil) != tc.wantCarry {
+				t.Errorf("got %d windows, credits present = %v; want both carried = %v", len(got.Windows), got.Credits != nil, tc.wantCarry)
+			}
+			if got.Status != next.Status || !got.NextRetryAt.Equal(next.NextRetryAt) {
+				t.Error("republishing altered the rate-limit status or retry deadline")
+			}
+		})
+	}
+
 	t.Run("fresh ok snapshot is never stale", func(t *testing.T) {
 		fresh := Snapshot{Status: StatusOK, Windows: prev.Windows, FetchedAt: now}
 		got := carryWindows(prev, fresh)
