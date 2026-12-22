@@ -740,7 +740,7 @@ You are %s, a %s colleague with a %s temperament. You exist to help the user mov
 }
 
 func editText(initial string) (string, error) {
-	editor := os.Getenv("EDITOR")
+	editor := strings.TrimSpace(os.Getenv("EDITOR"))
 	if editor == "" {
 		return "", errors.New("EDITOR is not set")
 	}
@@ -757,7 +757,9 @@ func editText(initial string) (string, error) {
 	if err := tmp.Close(); err != nil {
 		return "", err
 	}
-	cmd := exec.Command(editor, path)
+	// Support editors invoked with args, e.g. EDITOR="code --wait".
+	parts := strings.Fields(editor)
+	cmd := exec.Command(parts[0], append(parts[1:], path)...)
 	cmd.Stdin = os.Stdin
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
