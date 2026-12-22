@@ -378,6 +378,75 @@ Authorization = "Bearer secret"
 	}
 }
 
+func TestImportCodexFoldsChildEnvTableIntoServerAndClaudeConfig(t *testing.T) {
+	dir := t.TempDir()
+	codexPath := filepath.Join(dir, "config.toml")
+	if err := os.WriteFile(codexPath, []byte(`
+[mcp_servers.node_repl]
+command = "node_repl"
+
+[mcp_servers.node_repl.env]
+NODE_API_KEY = "s3cret"
+ANOTHER_KEY = "value"
+
+[plugins."my-org@plug".mcp_servers.plugin_srv]
+command = "plug_bin"
+
+[plugins."my-org@plug".mcp_servers.plugin_srv.env]
+PLUGIN_TOKEN = "tok"
+`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	servers, err := ImportCodex(codexPath)
+	if err != nil {
+		t.Fatalf("import codex: %v", err)
+	}
+	if len(servers) != 2 {
+		t.Fatalf("expected 2 servers, got %d: %+v", len(servers), servers)
+	}
+
+	byName := map[string]Server{}
+	for _, s := range servers {
+		byName[s.Name] = s
+	}
+
+	nodeRepl, ok := byName["node_repl"]
+	if !ok {
+		t.Fatalf("missing node_repl server: %+v", servers)
+	}
+	if len(nodeRepl.EnvVars) != 2 ||
+		nodeRepl.EnvVars[0].Name != "ANOTHER_KEY" || nodeRepl.EnvVars[0].Value != "value" ||
+		nodeRepl.EnvVars[1].Name != "NODE_API_KEY" || nodeRepl.EnvVars[1].Value != "s3cret" {
+		t.Fatalf("unexpected node_repl EnvVars: %+v", nodeRepl.EnvVars)
+	}
+
+	claudeCfg := ClaudeConfig([]Server{nodeRepl}, nil)
+	mcpServers, ok := claudeCfg["mcpServers"].(map[string]any)
+	if !ok {
+		t.Fatalf("missing mcpServers in ClaudeConfig: %+v", claudeCfg)
+	}
+	srvCfg, ok := mcpServers["node_repl"].(map[string]any)
+	if !ok {
+		t.Fatalf("missing node_repl in ClaudeConfig: %+v", mcpServers)
+	}
+	env, ok := srvCfg["env"].(map[string]string)
+	if !ok {
+		t.Fatalf("missing env in ClaudeConfig for node_repl: %+v", srvCfg)
+	}
+	if env["NODE_API_KEY"] != "s3cret" || env["ANOTHER_KEY"] != "value" {
+		t.Fatalf("unexpected ClaudeConfig env: %+v", env)
+	}
+
+	plugSrv, ok := byName["plugin_srv"]
+	if !ok {
+		t.Fatalf("missing plugin_srv: %+v", servers)
+	}
+	if len(plugSrv.EnvVars) != 1 || plugSrv.EnvVars[0].Name != "PLUGIN_TOKEN" || plugSrv.EnvVars[0].Value != "tok" {
+		t.Fatalf("unexpected plugin_srv EnvVars: %+v", plugSrv.EnvVars)
+	}
+}
+
 func TestCodexProfileDoesNotDisableNestedChildTables(t *testing.T) {
 	dir := t.TempDir()
 	codexPath := filepath.Join(dir, "config.toml")
