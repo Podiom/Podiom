@@ -130,7 +130,15 @@ func (m *Meter) observeLocked(provider config.Provider, profile, pk string) {
 			st.pendingTokens = 0
 			continue
 		}
-		if dp < minPercentDelta || st.pendingTokens < minTokenDelta {
+		if dp < minPercentDelta {
+			continue
+		}
+		if st.pendingTokens < minTokenDelta {
+			// The window moved, but Podiom did not move it. Re-baseline, for the
+			// same reason the window-reset branch above does: these tokens can no
+			// longer be attributed to a percent delta.
+			st.lastPercent = w.UsedPercent
+			st.pendingTokens = 0
 			continue
 		}
 		ratio := st.pendingTokens / dp
