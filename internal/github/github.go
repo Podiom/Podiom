@@ -208,42 +208,48 @@ func (s *Service) ListRepos(ctx context.Context) ([]Repo, error) {
 		s.log.Warn("github repos listing failed", "event", "github", "stage", "installations", podiomlog.ErrorAttr(err), podiomlog.DurationMS("duration_ms", time.Since(started)))
 		return nil, err
 	}
+	const reposPerPage = 100
 	var repos []Repo
 	for _, inst := range installations.Installations {
-		var page struct {
-			Repositories []struct {
-				ID            int64  `json:"id"`
-				Name          string `json:"name"`
-				FullName      string `json:"full_name"`
-				HTMLURL       string `json:"html_url"`
-				CloneURL      string `json:"clone_url"`
-				SSHURL        string `json:"ssh_url"`
-				DefaultBranch string `json:"default_branch"`
-				Description   string `json:"description"`
-				Private       bool   `json:"private"`
-				Owner         struct {
-					Login string `json:"login"`
-				} `json:"owner"`
-			} `json:"repositories"`
-		}
-		u := fmt.Sprintf("%s/user/installations/%d/repositories?per_page=100", s.cfg.APIBase, inst.ID)
-		if err := s.getJSON(ctx, u, token.AccessToken, &page); err != nil {
-			s.log.Warn("github repos listing failed", "event", "github", "stage", "installation_repos", "installation", inst.ID, podiomlog.ErrorAttr(err), podiomlog.DurationMS("duration_ms", time.Since(started)))
-			return nil, err
-		}
-		for _, r := range page.Repositories {
-			repos = append(repos, Repo{
-				ID:            r.ID,
-				Owner:         r.Owner.Login,
-				Name:          r.Name,
-				FullName:      r.FullName,
-				HTMLURL:       r.HTMLURL,
-				CloneURL:      r.CloneURL,
-				SSHURL:        r.SSHURL,
-				DefaultBranch: r.DefaultBranch,
-				Description:   r.Description,
-				Private:       r.Private,
-			})
+		for pageNum := 1; ; pageNum++ {
+			var page struct {
+				Repositories []struct {
+					ID            int64  `json:"id"`
+					Name          string `json:"name"`
+					FullName      string `json:"full_name"`
+					HTMLURL       string `json:"html_url"`
+					CloneURL      string `json:"clone_url"`
+					SSHURL        string `json:"ssh_url"`
+					DefaultBranch string `json:"default_branch"`
+					Description   string `json:"description"`
+					Private       bool   `json:"private"`
+					Owner         struct {
+						Login string `json:"login"`
+					} `json:"owner"`
+				} `json:"repositories"`
+			}
+			u := fmt.Sprintf("%s/user/installations/%d/repositories?per_page=%d&page=%d", s.cfg.APIBase, inst.ID, reposPerPage, pageNum)
+			if err := s.getJSON(ctx, u, token.AccessToken, &page); err != nil {
+				s.log.Warn("github repos listing failed", "event", "github", "stage", "installation_repos", "installation", inst.ID, podiomlog.ErrorAttr(err), podiomlog.DurationMS("duration_ms", time.Since(started)))
+				return nil, err
+			}
+			for _, r := range page.Repositories {
+				repos = append(repos, Repo{
+					ID:            r.ID,
+					Owner:         r.Owner.Login,
+					Name:          r.Name,
+					FullName:      r.FullName,
+					HTMLURL:       r.HTMLURL,
+					CloneURL:      r.CloneURL,
+					SSHURL:        r.SSHURL,
+					DefaultBranch: r.DefaultBranch,
+					Description:   r.Description,
+					Private:       r.Private,
+				})
+			}
+			if len(page.Repositories) < reposPerPage {
+				break
+			}
 		}
 	}
 	s.log.Info("github repos listing finished", "event", "github", "installations", len(installations.Installations), "repos", len(repos), podiomlog.DurationMS("duration_ms", time.Since(started)))

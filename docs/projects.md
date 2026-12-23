@@ -89,6 +89,9 @@ The web flow is:
 2. Choose which repositories the Podiom GitHub App may read.
 3. Pick one repository for the project.
 
+The picker loads subsequent pages of repositories within each returned GitHub App
+installation, so it is not limited to the first 100 repositories.
+
 Podiom clones the selected ref when the user's Git credentials work, otherwise
 it uses the snapshot fallback. Re-syncing a fallback replaces snapshot contents
 after staging and path validation, preserving previous contents under
