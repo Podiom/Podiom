@@ -110,6 +110,41 @@ func TestBranchLifecycle(t *testing.T) {
 	}
 }
 
+func TestFastForwardUpstreamAllowsSlowMerge(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("requires a POSIX post-merge hook")
+	}
+	r := testRunner(t)
+	ctx := context.Background()
+	origin := newRepo(t, r)
+	clone := filepath.Join(t.TempDir(), "clone")
+	if _, err := r.capture(ctx, "", "clone", origin, clone); err != nil {
+		t.Fatalf("clone: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(origin, "second.txt"), []byte("second commit"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.capture(ctx, origin, "add", "second.txt"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.capture(ctx, origin, "-c", "user.name=Podiom Test", "-c", "user.email=test@example.invalid", "commit", "-m", "second"); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Fetch(ctx, clone); err != nil {
+		t.Fatal(err)
+	}
+	hook := filepath.Join(clone, ".git", "hooks", "post-merge")
+	if err := os.WriteFile(hook, []byte("#!/bin/sh\nsleep 7\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.FastForwardUpstream(ctx, clone); err != nil {
+		t.Fatalf("fast-forward with slow post-merge hook: %v", err)
+	}
+	if got, err := os.ReadFile(filepath.Join(clone, "second.txt")); err != nil || string(got) != "second commit" {
+		t.Fatalf("fast-forward contents = %q, %v", got, err)
+	}
+}
+
 func TestStatusPorcelainReportsWorkingTree(t *testing.T) {
 	r := testRunner(t)
 	ctx := context.Background()
