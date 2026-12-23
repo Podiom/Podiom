@@ -1140,6 +1140,13 @@ func claudeUserInputRequestFromText(text string, source []byte) (*UserInputReque
 			return nil, false
 		}
 		NormalizeUserInputQuestions(questions)
+		// Unknown fields decode silently, so every entry in a bare array
+		// must ask a question before we treat it as a clarification.
+		for _, q := range questions {
+			if q.Question == "" {
+				return nil, false
+			}
+		}
 		return &UserInputRequest{
 			ID:        userInputID("claude", source),
 			Provider:  config.ProviderClaude,
