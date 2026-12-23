@@ -3,17 +3,19 @@ package client
 import (
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Podiom/Podiom/internal/gateway"
 )
 
 // TestPostLongJSONSendsGatewayToken guards against a regression where
 // postLongJSON built a bare *http.Client that bypassed the token transport,
-// causing GenerateAgentSoul (its only caller) to 401 during onboarding.
+// causing GenerateAgentSoul to 401 during onboarding.
 func TestPostLongJSONSendsGatewayToken(t *testing.T) {
 	const token = "test-gateway-token"
 
@@ -33,6 +35,39 @@ func TestPostLongJSONSendsGatewayToken(t *testing.T) {
 	}
 	if gotToken != token {
 		t.Fatalf("gateway token header = %q, want %q", gotToken, token)
+	}
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (rt roundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) {
+	return rt(req)
+}
+
+func TestDreamPreservesCallerDeadline(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	wantDeadline, _ := ctx.Deadline()
+
+	// Observe the deadline that reaches the transport without waiting for it.
+	c := New("unused", func(c *Client) {
+		c.transport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			if got, ok := req.Context().Deadline(); !ok || !got.Equal(wantDeadline) {
+				t.Errorf("request deadline = %v (set: %t), want caller deadline %v", got, ok, wantDeadline)
+			}
+			if req.Method != http.MethodPost || req.URL.EscapedPath() != "/api/agents/notes%20agent/dream" {
+				t.Errorf("request = %s %s, want POST /api/agents/notes%%20agent/dream", req.Method, req.URL.EscapedPath())
+			}
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Body:       io.NopCloser(strings.NewReader(`{"noop":true}`)),
+			}, nil
+		})
+	})
+
+	result, err := c.Dream(ctx, "notes agent")
+	if err != nil || !result.NoOp {
+		t.Fatalf("Dream = %+v, %v; want a successful no-op", result, err)
 	}
 }
 

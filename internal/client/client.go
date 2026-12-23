@@ -385,7 +385,7 @@ func (c *Client) ClearMemory(ctx context.Context, name string) (MemoryInfo, erro
 // Dream triggers a memory-consolidation dream on demand.
 func (c *Client) Dream(ctx context.Context, name string) (DreamResult, error) {
 	var result DreamResult
-	if err := c.postJSON(ctx, "/api/agents/"+urlPathEscape(name)+"/dream", nil, &result); err != nil {
+	if err := c.postLongJSON(ctx, "/api/agents/"+urlPathEscape(name)+"/dream", nil, &result); err != nil {
 		return result, err
 	}
 	return result, nil
