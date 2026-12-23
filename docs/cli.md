@@ -144,8 +144,9 @@ podiom update check --json
 podiom update check --version v0.1.123
 ```
 
-`dev` and `*-dirty` builds are reported as non-release builds; applying an
-update from them requires `--force`.
+Builds without a release number are reported as unreleased. This includes
+`dev`, dirty builds, and clean source builds after a release tag (for example,
+`v0.1.514-3-gabc1234`). Replacing one with a release requires `--force`.
 
 ### `podiom update apply`
 
