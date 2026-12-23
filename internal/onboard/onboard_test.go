@@ -50,6 +50,19 @@ func TestSanitizeName(t *testing.T) {
 	}
 }
 
+func TestSanitizeNameUnderscores(t *testing.T) {
+	for _, tc := range []struct{ input, want string }{
+		{"_juno", "juno"},
+		{"__sol", "sol"},
+		{"_", "juno"},
+		{"nova_team_", "nova_team"},
+	} {
+		if got := sanitizeName(tc.input); got != tc.want {
+			t.Errorf("sanitizeName(%q) = %q, want %q", tc.input, got, tc.want)
+		}
+	}
+}
+
 func TestLoggedInProviders(t *testing.T) {
 	statuses := []providercheck.Status{
 		{Provider: config.ProviderClaude, Found: true, Ready: true, LoginChecked: true, LoggedIn: true},
