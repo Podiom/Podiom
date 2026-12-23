@@ -2,6 +2,9 @@ package onboard
 
 import (
 	"bytes"
+	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -79,6 +82,35 @@ func TestPrintDoctorStates(t *testing.T) {
 	for _, want := range []string{"missing", "installed, not logged in", "login unknown", "ready"} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("printDoctor missing %q in:\n%s", want, text)
+		}
+	}
+}
+
+func TestEditTextWithArgs(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uses POSIX shell script")
+	}
+	script := filepath.Join(t.TempDir(), "fake-editor.sh")
+	body := "#!/bin/sh\nprintf '%s' \"$1\" >> \"$2\"\n"
+	if err := os.WriteFile(script, []byte(body), 0o755); err != nil {
+		t.Fatalf("write fake editor: %v", err)
+	}
+	t.Setenv("EDITOR", script+" --wait")
+
+	got, err := editText("soul\n")
+	if err != nil {
+		t.Fatalf("editText() error = %v", err)
+	}
+	if got != "soul\n--wait" {
+		t.Fatalf("editText() = %q, want %q", got, "soul\n--wait")
+	}
+}
+
+func TestEditTextBlankEditor(t *testing.T) {
+	for _, val := range []string{"", "   \t  "} {
+		t.Setenv("EDITOR", val)
+		if _, err := editText("soul\n"); err == nil || err.Error() != "EDITOR is not set" {
+			t.Fatalf("EDITOR=%q: err = %v, want %q", val, err, "EDITOR is not set")
 		}
 	}
 }
