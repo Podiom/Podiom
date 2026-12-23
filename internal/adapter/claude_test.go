@@ -494,6 +494,61 @@ func TestParseClaudeResultRateLimited(t *testing.T) {
 	}
 }
 
+func TestParseClaudeResultRecordsUsageBeforeTerminalEvent(t *testing.T) {
+	cases := []struct {
+		name     string
+		line     string
+		terminal EventKind
+		want     int64
+	}{
+		{
+			name:     "rate limited",
+			line:     `{"type":"result","is_error":true,"result":"Claude AI usage limit reached|1783650000","usage":{"input_tokens":52000,"cache_read_input_tokens":30000,"output_tokens":120}}`,
+			terminal: EventRateLimited,
+			want:     82120,
+		},
+		{
+			name:     "auth required",
+			line:     `{"type":"result","subtype":"success","is_error":true,"terminal_reason":"api_error","result":"Not logged in · Please run /login","usage":{"input_tokens":400,"output_tokens":20}}`,
+			terminal: EventAuthRequired,
+			want:     420,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			events, err := parseClaudeLine([]byte(tc.line))
+			if err != nil {
+				t.Fatalf("parse: %v", err)
+			}
+			usageIdx, terminalIdx := -1, -1
+			var gotTotal int64
+			for i, e := range events {
+				switch e.Kind {
+				case EventTurnUsage:
+					usageIdx = i
+					if e.TurnUsage != nil {
+						gotTotal = e.TurnUsage.Total()
+					}
+				case tc.terminal:
+					terminalIdx = i
+				}
+			}
+			if usageIdx < 0 {
+				t.Fatalf("expected EventTurnUsage, got %+v", events)
+			}
+			if terminalIdx < 0 {
+				t.Fatalf("expected %s, got %+v", tc.terminal, events)
+			}
+			if gotTotal != tc.want {
+				t.Fatalf("usage total = %d, want %d", gotTotal, tc.want)
+			}
+			if usageIdx >= terminalIdx {
+				t.Fatalf("EventTurnUsage (index %d) must precede %s (index %d): %+v", usageIdx, tc.terminal, terminalIdx, events)
+			}
+		})
+	}
+}
+
 func TestParseClaudeRateLimitEvent(t *testing.T) {
 	events, err := parseClaudeLine([]byte(`{"type":"rate_limit_event","rate_limit_info":{"status":"rejected","resetsAt":1783650000,"rateLimitType":"five_hour"}}`))
 	if err != nil {
