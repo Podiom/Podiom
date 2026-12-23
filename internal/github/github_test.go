@@ -355,3 +355,42 @@ func TestInstallURL(t *testing.T) {
 		})
 	}
 }
+
+// An API base that ignores ?page= hands back a full page forever. The listing
+// must stop with an error rather than looping and growing repos without bound.
+func TestListReposStopsOnEndlessPagination(t *testing.T) {
+	var requests int
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Path == "/user/installations" {
+			_ = json.NewEncoder(w).Encode(map[string]any{"installations": []map[string]int{{"id": 1}}})
+			return
+		}
+		requests++
+		repos := make([]map[string]any, 0, 100)
+		for i := 0; i < 100; i++ {
+			name := fmt.Sprintf("repo-%d", i)
+			repos = append(repos, map[string]any{"id": i, "name": name, "full_name": "acme/" + name,
+				"owner": map[string]string{"login": "acme"}, "default_branch": "main"})
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"repositories": repos})
+	}))
+	defer api.Close()
+	svc := New(Options{Config: config.GitHub{APIBase: api.URL}, Home: t.TempDir(), Client: api.Client()})
+	if err := svc.saveToken(tokenFile{AccessToken: "synthetic-token"}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := svc.ListRepos(context.Background())
+	if err == nil {
+		t.Fatalf("want an error, got %d repos", len(got))
+	}
+	if got != nil {
+		t.Errorf("want no partial result, got %d repos", len(got))
+	}
+	if !strings.Contains(err.Error(), "did not end after") {
+		t.Errorf("error = %v, want the page-cap message", err)
+	}
+	if requests != 100 {
+		t.Errorf("requests = %d, want 100", requests)
+	}
+}

@@ -209,9 +209,18 @@ func (s *Service) ListRepos(ctx context.Context) ([]Repo, error) {
 		return nil, err
 	}
 	const reposPerPage = 100
+	// Backstop: an API base that ignores the page parameter hands back a full
+	// page forever, and the loop below would then spin and grow repos without
+	// bound. 100 pages is 10,000 repositories in a single installation.
+	const maxRepoPages = 100
 	var repos []Repo
 	for _, inst := range installations.Installations {
 		for pageNum := 1; ; pageNum++ {
+			if pageNum > maxRepoPages {
+				err := fmt.Errorf("installation %d: repository listing did not end after %d pages", inst.ID, maxRepoPages)
+				s.log.Warn("github repos listing failed", "event", "github", "stage", "installation_repos", "installation", inst.ID, podiomlog.ErrorAttr(err), podiomlog.DurationMS("duration_ms", time.Since(started)))
+				return nil, err
+			}
 			var page struct {
 				Repositories []struct {
 					ID            int64  `json:"id"`
