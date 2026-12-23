@@ -11,6 +11,7 @@ import (
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -53,8 +54,12 @@ type Keeper struct {
 // return reports whether a new token was created (callers log the event —
 // never the value).
 func LoadOrCreate(path string) (*Keeper, bool, error) {
-	if tok, err := ReadTokenFile(path); err == nil && tok != "" {
-		return &Keeper{path: path, token: tok}, false, nil
+	existing, err := ReadTokenFile(path)
+	if err == nil && existing != "" {
+		return &Keeper{path: path, token: existing}, false, nil
+	}
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, false, fmt.Errorf("read gateway token %s: %w", path, err)
 	}
 	tok, err := generate()
 	if err != nil {
