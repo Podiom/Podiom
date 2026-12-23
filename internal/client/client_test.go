@@ -2,18 +2,20 @@ package client
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Podiom/Podiom/internal/gateway"
 )
 
 // TestPostLongJSONSendsGatewayToken guards against a regression where
 // postLongJSON built a bare *http.Client that bypassed the token transport,
-// causing GenerateAgentSoul (its only caller) to 401 during onboarding.
+// causing GenerateAgentSoul to 401 during onboarding.
 func TestPostLongJSONSendsGatewayToken(t *testing.T) {
 	const token = "test-gateway-token"
 
@@ -116,4 +118,54 @@ func TestRemainingDaemonRequestsMapDaemonUnreachable(t *testing.T) {
 		err := <-errs
 		assertUnreachable(t, err)
 	})
+}
+
+func TestApplyUpdateWaitsForDaemon(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || r.URL.Path != "/api/update/apply" {
+			t.Errorf("unexpected request: %s %s", r.Method, r.URL.Path)
+		}
+		var req UpdateApplyRequest
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			t.Errorf("decode request: %v", err)
+		}
+		if req.Version != "v0.1.999" || !req.Force {
+			t.Errorf("unexpected update request: %+v", req)
+		}
+		select {
+		case <-time.After(6 * time.Second):
+			_, _ = w.Write([]byte(`{"installed":true,"message":"updated"}`))
+		case <-r.Context().Done():
+		}
+	}))
+	defer srv.Close()
+
+	c := New(strings.TrimPrefix(srv.URL, "http://"))
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	result, err := c.ApplyUpdate(ctx, UpdateApplyRequest{Version: "v0.1.999", Force: true})
+	if err != nil {
+		t.Fatalf("ApplyUpdate: %v", err)
+	}
+	if !result.Installed || result.Message != "updated" {
+		t.Fatalf("unexpected result: %+v", result)
+	}
+}
+
+func TestApplyUpdateHonorsCallerDeadline(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Read the complete request so net/http observes the cancellation.
+		var req UpdateApplyRequest
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		<-r.Context().Done()
+	}))
+	defer srv.Close()
+
+	c := New(strings.TrimPrefix(srv.URL, "http://"))
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	_, err := c.ApplyUpdate(ctx, UpdateApplyRequest{})
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("ApplyUpdate error = %v, want context.DeadlineExceeded", err)
+	}
 }

@@ -705,7 +705,7 @@ func (c *Client) CheckUpdate(ctx context.Context) (updater.Status, error) {
 // ApplyUpdate starts a daemon-coordinated update.
 func (c *Client) ApplyUpdate(ctx context.Context, req UpdateApplyRequest) (updater.ApplyResult, error) {
 	var result updater.ApplyResult
-	if err := c.postJSON(ctx, "/api/update/apply", req, &result); err != nil {
+	if err := c.postLongJSON(ctx, "/api/update/apply", req, &result); err != nil {
 		return result, err
 	}
 	return result, nil
