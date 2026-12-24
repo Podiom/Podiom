@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -43,6 +44,42 @@ func TestLoadOrCreateGeneratesAndPersists(t *testing.T) {
 	}
 	if k2.Current() != k.Current() {
 		t.Fatal("reloaded token differs from generated one")
+	}
+}
+
+func TestLoadOrCreateUnreadableTokenIsFatal(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("permission bits are not enforced on Windows and root can read mode 0000 files")
+	}
+	path := filepath.Join(t.TempDir(), "gateway.token")
+	const original = "existing-token-value"
+	if err := os.WriteFile(path, []byte(original+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, 0o000); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(path, 0o600) })
+
+	k, created, err := LoadOrCreate(path)
+	if err == nil {
+		t.Fatal("expected an error reading an unreadable token file")
+	}
+	if k != nil {
+		t.Fatal("expected a nil keeper when the token file cannot be read")
+	}
+	if created {
+		t.Fatal("expected no token to be created when the token file cannot be read")
+	}
+	if err := os.Chmod(path, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	onDisk, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.TrimSpace(string(onDisk)); got != original {
+		t.Fatalf("token file was modified: got %q, want %q", got, original)
 	}
 }
 
