@@ -344,6 +344,28 @@ func TestParseClaudeToolUse(t *testing.T) {
 	}
 }
 
+func TestParseClaudeDelegationSummary(t *testing.T) {
+	for _, name := range []string{"Agent", "Task"} {
+		t.Run(name, func(t *testing.T) {
+			input := strings.NewReader(`{"type":"assistant","message":{"content":[{"type":"tool_use","id":"tu_1","name":"` + name + `","input":{"description":"Review changes","prompt":"Longer instructions"}}]}}` + "\n")
+			out := make(chan Event, 8)
+			if err := parseClaudeStream(context.Background(), input, out); err != nil {
+				t.Fatal(err)
+			}
+			close(out)
+			for event := range out {
+				if event.Kind == EventToolUse {
+					if got := event.ToolUse; got == nil || got.Name != name || got.Summary != "Review changes" {
+						t.Fatalf("unexpected delegation: %+v", got)
+					}
+					return
+				}
+			}
+			t.Fatal("missing delegation event")
+		})
+	}
+}
+
 func TestParseClaudeNativeAgentActivity(t *testing.T) {
 	input := strings.NewReader(`{"type":"system","subtype":"task_started","task_id":"agent-1","tool_use_id":"toolu_1","description":"Review changes","subagent_type":"podiom-reviewer-12345678","task_type":"local_agent","session_id":"abc"}
 {"type":"system","subtype":"task_notification","task_id":"agent-1","tool_use_id":"toolu_1","status":"completed","summary":"done","session_id":"abc"}
