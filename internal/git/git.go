@@ -309,6 +309,8 @@ func (r *Runner) CheckoutDefault(ctx context.Context, dir, remote, branch string
 // commit. A missing upstream and a diverged branch both fail without rewriting
 // local history.
 func (r *Runner) FastForwardUpstream(ctx context.Context, dir string) error {
+	ctx, cancel := longCommandContext(ctx)
+	defer cancel()
 	upstream, err := r.capture(ctx, dir, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}")
 	if err != nil || strings.TrimSpace(upstream) == "" {
 		return fmt.Errorf("checked-out branch has no upstream")
