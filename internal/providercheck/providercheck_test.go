@@ -210,3 +210,30 @@ func writeFakeCLI(t *testing.T, path, script string) {
 		t.Fatal(err)
 	}
 }
+
+func TestRunNativeLoginIgnoresAmbientProfileDir(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("test helper uses a Unix shell script")
+	}
+	for _, tc := range []struct {
+		name     string
+		provider config.Provider
+		envVar   string
+	}{
+		{"claude", config.ProviderClaude, "CLAUDE_CONFIG_DIR"},
+		{"codex", config.ProviderCodex, "CODEX_HOME"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			bin := filepath.Join(dir, tc.name)
+			t.Setenv(tc.envVar, filepath.Join(dir, "work"))
+			t.Setenv("PODIOM_TEST_LOGIN_MARKER", "preserved")
+			writeFakeCLI(t, bin, "#!/usr/bin/env sh\n"+
+				"test \"${"+tc.envVar+"+set}\" != set || exit 23\n"+
+				"test \"$PODIOM_TEST_LOGIN_MARKER\" = preserved\n")
+			if err := RunNativeLogin(context.Background(), tc.provider, bin); err != nil {
+				t.Fatalf("native login must use the global profile and preserve unrelated env: %v", err)
+			}
+		})
+	}
+}

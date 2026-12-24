@@ -262,6 +262,7 @@ func RunNativeLogin(ctx context.Context, provider config.Provider, path string) 
 		return err
 	}
 	cmd := exec.CommandContext(ctx, path, args...)
+	cmd.Env = profileEnv(provider, "")
 	cmd.Stdin = os.Stdin
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
