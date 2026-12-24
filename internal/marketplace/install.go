@@ -160,7 +160,13 @@ func (s *Service) resolveInstallDir(base string, ref SkillRef) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	managed := func(name string) bool { _, ok := entries[name]; return ok }
+	// A managed dir is an in-place update only when it already holds *this*
+	// skill. A managed dir holding a different owner/repo/path is a name
+	// collision like any other, and takes the owner-suffix fallback below.
+	managed := func(name string) bool {
+		e, ok := entries[name]
+		return ok && dedupKey(SkillRef{Owner: e.Owner, Repo: e.Repo, Path: e.Path}) == dedupKey(ref)
+	}
 	exists := func(name string) bool {
 		info, err := os.Stat(filepath.Join(root, name))
 		return err == nil && info.IsDir()
