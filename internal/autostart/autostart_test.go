@@ -84,6 +84,7 @@ func TestRenderUnitIncludesPodiomHomeWhenSet(t *testing.T) {
 		{name: "spaces and Unicode", home: "/srv/Podiom données", want: `/srv/Podiom données`},
 		{name: "quote", home: `/srv/a"b`, want: `/srv/a\"b`},
 		{name: "backslash", home: `/srv/a\b`, want: `/srv/a\\b`},
+		{name: "percent", home: `/srv/100%h`, want: `/srv/100%%h`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			out := renderUnit(Options{PodiomdPath: "/opt/podiomd", PodiomHome: tc.home})
