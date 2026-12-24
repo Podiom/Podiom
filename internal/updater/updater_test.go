@@ -27,13 +27,34 @@ func TestArchiveNames(t *testing.T) {
 }
 
 func TestUnreleasedBuilds(t *testing.T) {
-	for _, v := range []string{"", "dev", "v0.1.7-dirty", "4fac018-dirty"} {
+	for _, v := range []string{"", "dev", "v0.1.7-dirty", "4fac018-dirty", "v0.1.514-1-gd606842", "0.1.514-3-gabc1234"} {
 		if !IsUnreleasedBuild(v) {
-			t.Fatalf("%q should be unreleased", v)
+			t.Errorf("%q should be unreleased", v)
 		}
 	}
-	if IsUnreleasedBuild("v0.1.7") {
-		t.Fatal("release tag should not be unreleased")
+	for _, v := range []string{"v0.1.514", "0.1.514", "514", "v514"} {
+		if IsUnreleasedBuild(v) {
+			t.Errorf("%q should be a release", v)
+		}
+	}
+}
+
+func TestApplyBlocksCleanSourceBuildWithoutForce(t *testing.T) {
+	const latest = "v0.1.514"
+	archive := ArchiveName(latest, "linux", "amd64")
+	srv := fakeReleaseServer(t, latest, map[string][]byte{archive: []byte("unused")})
+	// A non-directory home makes any attempt to take an update lock fail.
+	home := filepath.Join(t.TempDir(), "not-a-directory")
+	if err := os.WriteFile(home, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	opts := Options{
+		CurrentVersion: latest + "-3-gabc1234", APIBase: srv.URL,
+		Home: home, GOOS: "linux", GOARCH: "amd64",
+	}
+	result, err := Apply(context.Background(), opts)
+	if err == nil || !strings.Contains(err.Error(), "--force") || !result.Status.UpdateAvailable || result.Status.BlockingReason == "" || result.Installed {
+		t.Fatalf("Apply = %+v, %v; want an available release blocked before taking the update lock", result, err)
 	}
 }
 

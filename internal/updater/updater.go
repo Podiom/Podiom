@@ -116,7 +116,7 @@ func Check(ctx context.Context, opts Options) (Status, error) {
 	}
 	status.UpdateAvailable = updateAvailable(opts.CurrentVersion, rel.TagName)
 	if IsUnreleasedBuild(opts.CurrentVersion) {
-		status.BlockingReason = "current build is dev or dirty; use --force to update it"
+		status.BlockingReason = "current build is not a release; use --force to update it"
 	}
 	return status, nil
 }
@@ -214,10 +214,11 @@ func LatestArchiveName(goos, goarch string) string {
 	return fmt.Sprintf("podiom_%s_%s.tar.gz", goos, goarch)
 }
 
-// IsUnreleasedBuild reports dev and dirty builds that should not update unless forced.
+// IsUnreleasedBuild reports builds without a release number, including
+// source builds stamped by git describe after a release tag.
 func IsUnreleasedBuild(version string) bool {
-	v := strings.TrimSpace(version)
-	return v == "" || v == "dev" || strings.Contains(v, "-dirty")
+	_, ok := releaseNumber(version)
+	return !ok
 }
 
 func updateAvailable(current, latest string) bool {
