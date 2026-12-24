@@ -15,6 +15,9 @@ import (
 func Command(ctx context.Context, bin string, args ...string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, bin, args...)
 	configureProcGroup(cmd)
+	// CommandContext's default cancel kills only the leader; take the group so
+	// children it spawned (MCP servers, node) do not outlive a cancelled turn.
+	cmd.Cancel = func() error { return killProcGroup(cmd) }
 	return cmd
 }
 
