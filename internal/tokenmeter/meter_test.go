@@ -103,3 +103,29 @@ func TestWindowResetDiscardsStraddlingTokens(t *testing.T) {
 		t.Fatalf("a window reset must not produce a calibration, got %+v", est)
 	}
 }
+
+func TestExternalWindowMovementRebaselinesWithoutSkewingNextDelta(t *testing.T) {
+	snaps := []usage.Snapshot{claudeSnap("claude", 10, 5)}
+	m := New(snapFn(&snaps))
+
+	// Establish baseline at 10% (5h) / 5% (7d) with a sub-threshold turn (< minTokenDelta=1000).
+	m.RecordTokens(config.ProviderClaude, "", 500)
+
+	// External CLI activity moves the 5-hour window 10% -> 40% while Podiom is below threshold.
+	snaps[0] = claudeSnap("claude", 40, 15)
+	if est := m.Estimate(config.ProviderClaude, "", 200_000); est.Calibrated {
+		t.Fatalf("external movement with sub-threshold tokens must not calibrate, got %+v", est)
+	}
+
+	// Now Podiom sends 200k tokens and the window moves 40% -> 42% (2% delta => 100k tokens/%).
+	m.RecordTokens(config.ProviderClaude, "", 200_000)
+	snaps[0] = claudeSnap("claude", 42, 16)
+
+	est := m.Estimate(config.ProviderClaude, "", 200_000)
+	if !est.Calibrated {
+		t.Fatalf("expected calibration after Podiom's own delta, got %+v", est)
+	}
+	if est.FiveHourPercent < 1.9 || est.FiveHourPercent > 2.1 {
+		t.Fatalf("calibrated 5-hour percent = %v, want ~2.0 (external 30%% movement must not be folded in)", est.FiveHourPercent)
+	}
+}
