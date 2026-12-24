@@ -189,6 +189,84 @@ func TestFinishedRoadmapTurnNotifiesOnce(t *testing.T) {
 	}
 }
 
+// TestSessionQuestionNotificationUsesRequestID checks that a live session
+// question notification is keyed by the user-input request ID rather than the
+// session ID, so answering the question clears it and a later question in the
+// same session is not collapsed onto the first.
+func TestSessionQuestionNotificationUsesRequestID(t *testing.T) {
+	srv, db, _ := newNotifyTestServer(t)
+	ctx := context.Background()
+
+	const (
+		sessionID  = "session-question-1"
+		firstReqID = "question-req-1"
+		nextReqID  = "question-req-2"
+	)
+	if _, err := srv.turns.start(sessionID, "turn-1", "turn-req-1", nil, nil); err != nil {
+		t.Fatalf("start turn: %v", err)
+	}
+
+	srv.turns.recordUserInput(sessionID, &adapter.UserInputRequest{
+		ID: firstReqID,
+		Questions: []adapter.UserInputQuestion{
+			{ID: "q1", Question: "Proceed?"},
+		},
+	})
+	waitForCount(t, db, notify.TypeSessionQuestion, 1)
+
+	list, err := db.ListNotifications(ctx, store.NotificationFilter{Limit: 10})
+	if err != nil {
+		t.Fatalf("list notifications: %v", err)
+	}
+	var got store.Notification
+	var found bool
+	for _, row := range list {
+		if row.Type == notify.TypeSessionQuestion {
+			got = row
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatalf("no %s notification stored", notify.TypeSessionQuestion)
+	}
+	if got.ResourceKind != string(notify.ResourceSessionQuestion) {
+		t.Errorf("ResourceKind = %q, want %q", got.ResourceKind, notify.ResourceSessionQuestion)
+	}
+	if got.ResourceID != firstReqID {
+		t.Errorf("ResourceID = %q, want %q", got.ResourceID, firstReqID)
+	}
+
+	changed, err := db.ResolveNotificationsByResource(ctx, string(notify.ResourceSessionQuestion), firstReqID)
+	if err != nil {
+		t.Fatalf("resolve notifications: %v", err)
+	}
+	if len(changed) != 1 {
+		t.Fatalf("resolved %d notifications for %q, want 1", len(changed), firstReqID)
+	}
+	if changed[0].ResolvedAt == "" {
+		t.Errorf("resolved notification has empty ResolvedAt")
+	}
+
+	// A later question in the same session has a distinct request ID and must
+	// still notify rather than deduping against the first.
+	srv.turns.recordUserInput(sessionID, &adapter.UserInputRequest{
+		ID: nextReqID,
+		Questions: []adapter.UserInputQuestion{
+			{ID: "q2", Question: "Deploy now?"},
+		},
+	})
+	waitForCount(t, db, notify.TypeSessionQuestion, 2)
+
+	resolvedNext, err := db.ResolveNotificationsByResource(ctx, string(notify.ResourceSessionQuestion), nextReqID)
+	if err != nil {
+		t.Fatalf("resolve second notification: %v", err)
+	}
+	if len(resolvedNext) != 1 {
+		t.Fatalf("resolved %d notifications for %q, want 1", len(resolvedNext), nextReqID)
+	}
+}
+
 // waitForCount polls until a notification type reaches the expected count. The
 // engine's worker is asynchronous, so tests wait on the effect.
 func waitForCount(t *testing.T, db *store.Store, notifType string, want int) {
