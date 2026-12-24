@@ -116,7 +116,7 @@ func xmlEscape(s string) string {
 }
 
 // systemdEnvEscaper escapes values inside a double-quoted Environment assignment.
-var systemdEnvEscaper = strings.NewReplacer(`\`, `\\`, `"`, `\"`)
+var systemdEnvEscaper = strings.NewReplacer(`\`, `\\`, `"`, `\"`, `%`, `%%`)
 
 // renderUnit builds the systemd user unit. Kept side-effect free for testing.
 func renderUnit(opts Options) string {
