@@ -115,11 +115,14 @@ func xmlEscape(s string) string {
 	return b.String()
 }
 
+// systemdEnvEscaper escapes values inside a double-quoted Environment assignment.
+var systemdEnvEscaper = strings.NewReplacer(`\`, `\\`, `"`, `\"`, `%`, `%%`)
+
 // renderUnit builds the systemd user unit. Kept side-effect free for testing.
 func renderUnit(opts Options) string {
 	env := ""
 	if opts.PodiomHome != "" {
-		env = fmt.Sprintf("Environment=PODIOM_HOME=%s\n", opts.PodiomHome)
+		env = fmt.Sprintf("Environment=\"PODIOM_HOME=%s\"\n", systemdEnvEscaper.Replace(opts.PodiomHome))
 	}
 	return fmt.Sprintf(`[Unit]
 Description=Podiom daemon

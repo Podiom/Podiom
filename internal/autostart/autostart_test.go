@@ -69,14 +69,29 @@ func TestRenderUnitContent(t *testing.T) {
 			t.Errorf("unit missing %q\n---\n%s", want, out)
 		}
 	}
-	if strings.Contains(out, "Environment=PODIOM_HOME") {
+	if strings.Contains(out, "Environment=") {
 		t.Errorf("unit should omit PODIOM_HOME when unset:\n%s", out)
 	}
 }
 
 func TestRenderUnitIncludesPodiomHomeWhenSet(t *testing.T) {
-	out := renderUnit(Options{PodiomdPath: "/opt/podiomd", PodiomHome: "/srv/podiom"})
-	if !strings.Contains(out, "Environment=PODIOM_HOME=/srv/podiom") {
-		t.Errorf("unit missing PODIOM_HOME line:\n%s", out)
+	for _, tc := range []struct {
+		name string
+		home string
+		want string
+	}{
+		{name: "plain", home: "/srv/podiom", want: `/srv/podiom`},
+		{name: "spaces and Unicode", home: "/srv/Podiom données", want: `/srv/Podiom données`},
+		{name: "quote", home: `/srv/a"b`, want: `/srv/a\"b`},
+		{name: "backslash", home: `/srv/a\b`, want: `/srv/a\\b`},
+		{name: "percent", home: `/srv/100%h`, want: `/srv/100%%h`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			out := renderUnit(Options{PodiomdPath: "/opt/podiomd", PodiomHome: tc.home})
+			want := `Environment="PODIOM_HOME=` + tc.want + `"`
+			if !strings.Contains(out, "\n"+want+"\n") {
+				t.Errorf("unit missing %q:\n%s", want, out)
+			}
+		})
 	}
 }
