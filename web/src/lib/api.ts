@@ -606,7 +606,7 @@ export async function listSchedules(): Promise<ScheduleStatus[]> {
 }
 
 export async function runSchedule(name: string): Promise<unknown> {
-  return asJSON(await request(`/api/schedules/${name}/run`, { method: "POST" }));
+  return asJSON(await request(`/api/schedules/${encodeURIComponent(name)}/run`, { method: "POST" }));
 }
 
 export async function deleteSchedule(name: string): Promise<void> {
