@@ -647,3 +647,51 @@ func TestFirstLine(t *testing.T) {
 		})
 	}
 }
+
+// A project tracked as a plain directory that later became a checkout has no
+// git block in the ledger. Sync goes by what is on disk, so it must complete
+// rather than read the missing block (issue #644).
+func TestSyncProjectGitWithoutGitBlockCompletes(t *testing.T) {
+	ctx := context.Background()
+	tmpHome := t.TempDir()
+	if err := os.WriteFile(filepath.Join(tmpHome, ".gitconfig"),
+		[]byte("[user]\n\tname = Test User\n\temail = test@example.com\n"), 0o644); err != nil {
+		t.Fatalf("write gitconfig: %v", err)
+	}
+	t.Setenv("HOME", tmpHome)
+
+	c, cleanup := newTestCore(t)
+	defer cleanup()
+	session := newGitProject(t, c, nil)
+	projectCtx, err := c.SessionProjectContext(ctx, session.ID)
+	if err != nil {
+		t.Fatalf("project context: %v", err)
+	}
+	dir := projectCtx.CodeDir
+
+	// The upstream, with one commit the project directory has not seen yet.
+	remote := filepath.Join(t.TempDir(), "remote.git")
+	runGit(t, "init", "-q", "--bare", "-b", "main", remote)
+	seed := t.TempDir()
+	runGit(t, "clone", "-q", remote, seed)
+	commitFile(t, seed, "README.md", "one\n", "first")
+	runGit(t, "-C", seed, "push", "-q", "origin", "HEAD:main")
+
+	// The project directory becomes a checkout of it behind Podiom's back.
+	runGit(t, "-C", dir, "init", "-q", "-b", "main")
+	runGit(t, "-C", dir, "remote", "add", "origin", remote)
+	runGit(t, "-C", dir, "fetch", "-q", "origin")
+	runGit(t, "-C", dir, "reset", "-q", "--hard", "origin/main")
+	runGit(t, "-C", dir, "branch", "-q", "--set-upstream-to=origin/main", "main")
+
+	commitFile(t, seed, "README.md", "two\n", "second")
+	runGit(t, "-C", seed, "push", "-q", "origin", "HEAD:main")
+	want := runGit(t, "-C", seed, "rev-parse", "HEAD")
+
+	if _, err := c.SyncProjectGit(ctx, "app"); err != nil {
+		t.Fatalf("sync: %v", err)
+	}
+	if got := runGit(t, "-C", dir, "rev-parse", "HEAD"); got != want {
+		t.Fatalf("sync did not fast-forward: HEAD %s, want %s", got, want)
+	}
+}
