@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"sort"
 	"strings"
 	"text/tabwriter"
 
@@ -81,12 +82,7 @@ func newMCPShowCmd(addr *string) *cobra.Command {
 			fmt.Printf("%s\n", podiommcp.PrettyYAML(*server))
 			fmt.Printf("\nsources: %s\n", sourceList(server.Sources))
 			fmt.Printf("env:     %s\n", envList(server.EnvStatus))
-			var assigned []string
-			for agent, servers := range snapshot.Assignments {
-				if containsString(servers, name) {
-					assigned = append(assigned, agent)
-				}
-			}
+			assigned := assignedAgents(snapshot.Assignments, name)
 			if len(assigned) == 0 {
 				fmt.Println("agents:  (none)")
 			} else {
@@ -259,6 +255,19 @@ func envList(envs []podiommcp.EnvStatus) string {
 		parts = append(parts, e.Name+"="+state)
 	}
 	return strings.Join(parts, ",")
+}
+
+// assignedAgents names the agents assigned the server, sorted: the assignments
+// are a map, whose iteration order changes from run to run.
+func assignedAgents(assignments map[string][]string, server string) []string {
+	var assigned []string
+	for agent, servers := range assignments {
+		if containsString(servers, server) {
+			assigned = append(assigned, agent)
+		}
+	}
+	sort.Strings(assigned)
+	return assigned
 }
 
 func containsString(values []string, want string) bool {
