@@ -486,7 +486,8 @@ podiom projects list
 
 ### `podiom tasks list`
 
-List roadmap tasks with their status, assigned agent, and project.
+List roadmap tasks with their status, assigned agent, and project. The first column
+contains the full task ID; you can pass it directly to `podiom tasks delete`.
 
 ```
 podiom tasks list

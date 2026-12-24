@@ -116,6 +116,41 @@ func TestAgentsListPrintsEmptyState(t *testing.T) {
 	}
 }
 
+func TestTasksListPrintsDeletableID(t *testing.T) {
+	t.Setenv("PODIOM_HOME", t.TempDir())
+	const id = "5f2a1c0e-2b9e-42ef-af62-f37d8e2006cb"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/api/tasks":
+			w.Header().Set("Content-Type", "application/json")
+			fmt.Fprintf(w, `[{"ID":%q,"Title":"Write the changelog","Status":"open","ProjectID":"demo"}]`, id)
+		case r.Method == http.MethodDelete && r.URL.Path == "/api/tasks/"+id:
+			w.WriteHeader(http.StatusOK)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+
+	addr := strings.TrimPrefix(srv.URL, "http://")
+	list := newTasksCmd(&addr)
+	var out bytes.Buffer
+	list.SetOut(&out)
+	list.SetArgs([]string{"list"})
+	if err := list.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	listedID, _, ok := strings.Cut(out.String(), "\t")
+	if !ok {
+		t.Fatalf("missing task row: %q", out.String())
+	}
+	del := newTasksCmd(&addr)
+	del.SetArgs([]string{"delete", "--yes", listedID})
+	if err := del.Execute(); err != nil {
+		t.Fatalf("delete with listed ID %q: %v", listedID, err)
+	}
+}
+
 func TestMCPListPrintsEmptyState(t *testing.T) {
 	t.Setenv("PODIOM_HOME", t.TempDir())
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
