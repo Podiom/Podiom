@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -35,6 +36,39 @@ func TestPostLongJSONSendsGatewayToken(t *testing.T) {
 	}
 	if gotToken != token {
 		t.Fatalf("gateway token header = %q, want %q", gotToken, token)
+	}
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (rt roundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) {
+	return rt(req)
+}
+
+func TestDreamPreservesCallerDeadline(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	wantDeadline, _ := ctx.Deadline()
+
+	// Observe the deadline that reaches the transport without waiting for it.
+	c := New("unused", func(c *Client) {
+		c.transport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			if got, ok := req.Context().Deadline(); !ok || !got.Equal(wantDeadline) {
+				t.Errorf("request deadline = %v (set: %t), want caller deadline %v", got, ok, wantDeadline)
+			}
+			if req.Method != http.MethodPost || req.URL.EscapedPath() != "/api/agents/notes%20agent/dream" {
+				t.Errorf("request = %s %s, want POST /api/agents/notes%%20agent/dream", req.Method, req.URL.EscapedPath())
+			}
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Body:       io.NopCloser(strings.NewReader(`{"noop":true}`)),
+			}, nil
+		})
+	})
+
+	result, err := c.Dream(ctx, "notes agent")
+	if err != nil || !result.NoOp {
+		t.Fatalf("Dream = %+v, %v; want a successful no-op", result, err)
 	}
 }
 
