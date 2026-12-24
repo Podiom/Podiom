@@ -1411,7 +1411,7 @@ export async function storeCredential(input: {
 }
 
 export async function deleteCredential(name: string): Promise<void> {
-  await request(`/api/credentials/${encodeURIComponent(name)}`, { method: "DELETE" });
+  await asJSON(await request(`/api/credentials/${encodeURIComponent(name)}`, { method: "DELETE" }));
 }
 
 // --- Toolset -------------------------------------------------------------------
