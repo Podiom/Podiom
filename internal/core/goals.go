@@ -628,6 +628,10 @@ func (c *Core) ReconcileGoalRateLimits(ctx context.Context) ([]store.GoalRateLim
 			return nil, err
 		}
 		for _, ev := range events {
+			// Events are newest first, so keep the first phase found for the session.
+			if _, found := phaseBySession[ev.SessionID]; found {
+				continue
+			}
 			switch ev.Kind {
 			case store.GoalEventPlanningStarted:
 				phaseBySession[ev.SessionID] = runPhase{phase: store.GoalRateLimitPlanning, runID: ev.RunID}
