@@ -30,3 +30,15 @@ func TestLastDreamLabel(t *testing.T) {
 		})
 	}
 }
+
+// memory clear takes -y like the other commands that ask the confirmDelete
+// question (issue #640); tasks delete is the control.
+func TestMemoryClearTakesTheYesShorthand(t *testing.T) {
+	addr := ""
+	if newTasksDeleteCmd(&addr).Flags().ShorthandLookup("y") == nil {
+		t.Fatal("control: tasks delete has no -y shorthand")
+	}
+	if newMemoryClearCmd(&addr).Flags().ShorthandLookup("y") == nil {
+		t.Fatal("memory clear has no -y shorthand")
+	}
+}
