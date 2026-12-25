@@ -434,7 +434,12 @@ func (c *Core) SyncProjectGit(ctx context.Context, projectID string) (projects.P
 	if err := runner.Fetch(ctx, dir); err != nil {
 		return projects.Project{}, err
 	}
-	branch := firstNonEmpty(proj.Git.DefaultBranch, state.Branch, "main")
+	// A project tracked as a plain directory that became a checkout has no git block.
+	declaredBranch := ""
+	if proj.Git != nil {
+		declaredBranch = proj.Git.DefaultBranch
+	}
+	branch := firstNonEmpty(declaredBranch, state.Branch, "main")
 	if err := runner.CheckoutDefault(ctx, dir, remote, branch); err != nil {
 		return projects.Project{}, err
 	}
