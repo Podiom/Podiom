@@ -178,7 +178,10 @@ PLIST
         echo
         echo "[Service]"
         echo "ExecStart=${podiomd_path}"
-        [ -n "$PODIOM_HOME_VALUE" ] && echo "Environment=PODIOM_HOME=${PODIOM_HOME_VALUE}"
+        if [ -n "$PODIOM_HOME_VALUE" ]; then
+          escaped=$(printf '%s' "$PODIOM_HOME_VALUE" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' -e 's/%/%%/g')
+          printf 'Environment="PODIOM_HOME=%s"\n' "$escaped"
+        fi
         echo "Restart=always"
         echo
         echo "[Install]"
