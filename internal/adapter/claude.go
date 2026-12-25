@@ -1289,12 +1289,12 @@ func extractText(raw map[string]any) string {
 		return text
 	}
 	if delta, ok := raw["delta"].(map[string]any); ok {
-		if text := firstString(delta, "text"); text != "" {
+		if text := firstString(delta, "text", "thinking"); text != "" {
 			return text
 		}
 	}
 	if block, ok := raw["content_block"].(map[string]any); ok {
-		if text := firstString(block, "text"); text != "" {
+		if text := firstString(block, "text", "thinking"); text != "" {
 			return text
 		}
 	}
@@ -1333,7 +1333,7 @@ func collectReasoningText(value any, parts *[]string) {
 	switch v := value.(type) {
 	case map[string]any:
 		if explicitReasoning(v) || isReasoningType(firstString(v, "type")) {
-			if text := firstString(v, "text", "content"); text != "" {
+			if text := firstString(v, "text", "thinking", "content"); text != "" {
 				*parts = append(*parts, text)
 			}
 		}

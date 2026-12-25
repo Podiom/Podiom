@@ -422,8 +422,9 @@ func TestClaudeNativeAgentActivityEnrichment(t *testing.T) {
 }
 
 func TestParseClaudeReasoningStream(t *testing.T) {
-	input := strings.NewReader(`{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"thinking_delta","text":"working"}}}
-{"type":"assistant","message":{"content":[{"type":"thinking","text":"private"},{"type":"text","text":"public"}]}}
+	// The shapes Claude emits: thinking prose is under "thinking", not "text".
+	input := strings.NewReader(`{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"thinking_delta","thinking":"working"}}}
+{"type":"assistant","message":{"content":[{"type":"thinking","thinking":"private","signature":"sig"},{"type":"text","text":"public"}]}}
 `)
 	out := make(chan Event, 8)
 	if err := parseClaudeStream(context.Background(), input, out); err != nil {
