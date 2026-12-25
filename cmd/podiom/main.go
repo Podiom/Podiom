@@ -434,7 +434,7 @@ func newTasksCmd(addr *string) *cobra.Command {
 				return err
 			}
 			if len(tasks) == 0 {
-				fmt.Println("no tasks yet")
+				fmt.Fprintln(cmd.OutOrStdout(), "no tasks yet")
 				return nil
 			}
 			for _, t := range tasks {
@@ -442,8 +442,8 @@ func newTasksCmd(addr *string) *cobra.Command {
 				if agent == "" {
 					agent = "-"
 				}
-				fmt.Printf("%s\t[%s]\t%s\tagent=%s\tproject=%s\n",
-					t.ID[:8], t.Status, t.Title, agent, t.ProjectID)
+				fmt.Fprintf(cmd.OutOrStdout(), "%s\t[%s]\t%s\tagent=%s\tproject=%s\n",
+					t.ID, t.Status, t.Title, agent, t.ProjectID)
 			}
 			return nil
 		},
