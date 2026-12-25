@@ -41,8 +41,12 @@ func (s *Server) handleProjects(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
+		id := strings.TrimSpace(req.ID)
+		if id == "" {
+			id = s.core.UniqueProjectID(req.Name)
+		}
 		project, err := s.core.CreateProject(r.Context(), projects.Project{
-			ID:          strings.TrimSpace(req.ID),
+			ID:          id,
 			Name:        strings.TrimSpace(req.Name),
 			Description: req.Description,
 			Stack:       req.Stack,

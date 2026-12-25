@@ -502,3 +502,36 @@ func TestRepoOwnerName(t *testing.T) {
 		})
 	}
 }
+
+func TestCreateProjectID(t *testing.T) {
+	_, srv, cleanup := newAgentAPITestServer(t)
+	defer cleanup()
+
+	for _, tc := range []struct {
+		body   string
+		status int
+		wantID string
+	}{
+		{`{"name":"Mission Control"}`, http.StatusOK, "mission-control"},
+		{`{"name":"Mission Control","id":"  "}`, http.StatusOK, "mission-control-2"},
+		{`{"name":"Mission Control","id":" custom.id "}`, http.StatusOK, "custom.id"},
+		{`{"name":"Other","id":"custom.id"}`, http.StatusBadRequest, ""},
+		{`{"name":"Other","id":"bad id"}`, http.StatusBadRequest, ""},
+	} {
+		req := httptest.NewRequest(http.MethodPost, "/api/projects", strings.NewReader(tc.body))
+		rr := httptest.NewRecorder()
+		srv.handleProjects(rr, req)
+		if rr.Code != tc.status {
+			t.Fatalf("POST %s: status = %d, want %d; body=%s", tc.body, rr.Code, tc.status, rr.Body)
+		}
+		if tc.status == http.StatusOK {
+			var got projects.Project
+			if err := json.Unmarshal(rr.Body.Bytes(), &got); err != nil {
+				t.Fatal(err)
+			}
+			if got.ID != tc.wantID {
+				t.Fatalf("POST %s: id = %q, want %q", tc.body, got.ID, tc.wantID)
+			}
+		}
+	}
+}

@@ -152,7 +152,9 @@ add tasks with **+ New task**. Observe tasks with `podiom tasks list`.
 
 ## HTTP API
 
-- `GET /api/projects`, `POST /api/projects`
+- `GET /api/projects`, `POST /api/projects` — when `id` is omitted or blank,
+  POST derives it from `name` and adds a numeric suffix on collision
+  (for example, `mission-control`, then `mission-control-2`).
 - `GET /api/projects/<id>/instructions`, `PUT /api/projects/<id>/instructions`
 - `GET /api/tasks`, `POST /api/tasks`
 - `PATCH /api/tasks/<id>` (assign / move / edit / set pickup)
