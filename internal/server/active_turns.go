@@ -95,7 +95,7 @@ const (
 // Publishing is non-blocking, so this stays on the hot path without adding
 // latency to the turn — the engine's worker does the rendering, persistence and
 // delivery. Agent names are resolved there too, from the session.
-func (h *activeTurnHub) notifyAttention(sessionID string, kind attentionKind, approval *adapter.PermissionRequest) {
+func (h *activeTurnHub) notifyAttention(sessionID string, kind attentionKind, approval *adapter.PermissionRequest, question *adapter.UserInputRequest) {
 	ev := notify.Event{SessionID: sessionID}
 	switch kind {
 	case attentionPermission:
@@ -111,7 +111,9 @@ func (h *activeTurnHub) notifyAttention(sessionID string, kind attentionKind, ap
 	case attentionQuestion:
 		ev.Type = notify.TypeSessionQuestion
 		ev.Resource = notify.ResourceSessionQuestion
-		ev.ResourceID = sessionID
+		if question != nil {
+			ev.ResourceID = question.ID
+		}
 	case attentionFallback:
 		ev.Type = notify.TypeSessionActionRequired
 		ev.Resource = notify.ResourceFallbackRequest
@@ -400,7 +402,7 @@ func (h *activeTurnHub) recordPermission(sessionID string, req *adapter.Permissi
 	requestID := turn.requestID
 	h.mu.Unlock()
 	h.broadcast(writers, ServerMessage{Type: "permission_request", RequestID: requestID, SessionID: sessionID, Request: req})
-	h.notifyAttention(sessionID, attentionPermission, req)
+	h.notifyAttention(sessionID, attentionPermission, req, nil)
 }
 
 func (h *activeTurnHub) recordUserInput(sessionID string, req *adapter.UserInputRequest) {
@@ -417,7 +419,7 @@ func (h *activeTurnHub) recordUserInput(sessionID string, req *adapter.UserInput
 	requestID := turn.requestID
 	h.mu.Unlock()
 	h.broadcast(writers, ServerMessage{Type: "user_input_request", RequestID: requestID, SessionID: sessionID, Input: req})
-	h.notifyAttention(sessionID, attentionQuestion, nil)
+	h.notifyAttention(sessionID, attentionQuestion, nil, req)
 }
 
 func (h *activeTurnHub) recordInterviewState(sessionID string, state *InterviewState) {
@@ -453,7 +455,7 @@ func (h *activeTurnHub) recordFallback(sessionID string, req *core.FallbackReque
 	requestID := turn.requestID
 	h.mu.Unlock()
 	h.broadcast(writers, ServerMessage{Type: "fallback_request", RequestID: requestID, SessionID: sessionID, Fallback: req})
-	h.notifyAttention(sessionID, attentionFallback, nil)
+	h.notifyAttention(sessionID, attentionFallback, nil, nil)
 }
 
 // recordAuthRequired marks the turn as blocked on a signed-out account. It is
@@ -471,7 +473,7 @@ func (h *activeTurnHub) recordAuthRequired(sessionID string, req *core.AuthRequi
 	requestID := turn.requestID
 	h.mu.Unlock()
 	h.broadcast(writers, ServerMessage{Type: "auth_required", RequestID: requestID, SessionID: sessionID, AuthRequired: req})
-	h.notifyAttention(sessionID, attentionAuth, nil)
+	h.notifyAttention(sessionID, attentionAuth, nil, nil)
 }
 
 func (h *activeTurnHub) finish(sessionID string) {
