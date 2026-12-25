@@ -965,7 +965,7 @@ func claudeToolSummary(name string, input map[string]any) string {
 		return firstString(input, "pattern")
 	case "Glob":
 		return firstString(input, "pattern", "path")
-	case "Task":
+	case "Agent", "Task":
 		return firstString(input, "description")
 	default:
 		return ""
