@@ -35,9 +35,10 @@ func claudePlansDir(profileDir, workspaceDir string) string {
 		}
 		configDir = filepath.Join(home, ".claude")
 	}
-	// Project-local settings win over user settings, matching Claude's own
-	// precedence.
+	// Project .claude/settings.local.json overrides .claude/settings.json,
+	// which in turn overrides the user's settings.json.
 	for _, settings := range []string{
+		filepath.Join(workspaceDir, ".claude", "settings.local.json"),
 		filepath.Join(workspaceDir, ".claude", "settings.json"),
 		filepath.Join(configDir, "settings.json"),
 	} {
