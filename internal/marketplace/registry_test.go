@@ -55,6 +55,42 @@ func TestSearch_MergesAndDedups(t *testing.T) {
 	}
 }
 
+func TestSearch_MergedResultKeepsUpdateAvailable(t *testing.T) {
+	svc := newBareService(t)
+	ref := SkillRef{Owner: "acme", Repo: "repo", Path: "skills/x"}
+	if err := svc.lock.Put(LockEntry{
+		Name: "x", Registry: RegistryAnthropics, Owner: ref.Owner, Repo: ref.Repo, Path: ref.Path, SHA: "old",
+	}); err != nil {
+		t.Fatalf("put lock entry: %v", err)
+	}
+
+	primary := newFakeSource(RegistrySkillsMP)
+	primary.rows = []SkillSummary{{ID: "acme/repo/skills/x", Registry: RegistrySkillsMP, Name: "x", Ref: ref}}
+	pinned := newFakeSource(RegistryAnthropics)
+	ref.SHA = "new"
+	pinned.rows = []SkillSummary{{ID: "skills/x", Registry: RegistryAnthropics, Name: "x", Ref: ref}}
+	svc.withSources(primary, pinned)
+
+	for _, registry := range []string{string(RegistryAnthropics), ""} {
+		res, err := svc.Search(context.Background(), "x", registry, "", 1)
+		if err != nil || len(res.Results) != 1 {
+			t.Fatalf("registry %q: got %+v, %v; want one result", registry, res, err)
+		}
+		row := res.Results[0]
+		if !row.Installed || !row.UpdateAvailable || row.Ref.SHA != "new" {
+			t.Errorf("registry %q: expected an update to the pinned revision, got %+v", registry, row)
+		}
+	}
+}
+
+func TestMergeSummary_PrefersExistingPin(t *testing.T) {
+	keep := SkillSummary{Ref: SkillRef{SHA: "primary"}}
+	other := SkillSummary{Ref: SkillRef{SHA: "secondary"}}
+	if got := mergeSummary(keep, other).Ref.SHA; got != "primary" {
+		t.Errorf("merged SHA = %q, want primary", got)
+	}
+}
+
 func TestSearch_CachedResultReflectsUninstall(t *testing.T) {
 	svc := newBareService(t)
 	ref := SkillRef{Owner: "acme", Repo: "repo", Path: "skills/x", SHA: "new"}

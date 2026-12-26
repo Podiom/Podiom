@@ -333,6 +333,9 @@ func mergeSummary(keep, other SkillSummary) SkillSummary {
 	if keep.UpdatedAt == "" {
 		keep.UpdatedAt = other.UpdatedAt
 	}
+	if keep.Ref.SHA == "" {
+		keep.Ref.SHA = other.Ref.SHA
+	}
 	return keep
 }
 
