@@ -101,6 +101,47 @@ func TestMCPTestHTTPJSONSuccess(t *testing.T) {
 	}
 }
 
+func TestMCPTestHTTPInitializeSendsRequiredParams(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req rpcMessage
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			t.Fatalf("decode: %v", err)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		switch req.Method {
+		case "initialize":
+			params, ok := req.Params.(map[string]any)
+			if !ok {
+				t.Fatalf("initialize params = %#v, want an object", req.Params)
+			}
+			for _, key := range []string{"protocolVersion", "capabilities", "clientInfo"} {
+				if _, present := params[key]; !present {
+					w.Header().Set("Mcp-Session-Id", "session-1")
+					_ = json.NewEncoder(w).Encode(rpcMessage{JSONRPC: "2.0", ID: req.ID, Error: json.RawMessage(`{"code":-32602,"message":"Invalid request parameters"}`)})
+					return
+				}
+			}
+			w.Header().Set("Mcp-Session-Id", "session-1")
+			_ = json.NewEncoder(w).Encode(rpcMessage{JSONRPC: "2.0", ID: req.ID, Result: mustRaw(`{"protocolVersion":"2024-11-05"}`)})
+		case "initialized":
+			w.WriteHeader(http.StatusAccepted)
+		case "tools/list":
+			_ = json.NewEncoder(w).Encode(rpcMessage{JSONRPC: "2.0", ID: req.ID, Result: mustRaw(`{"tools":[{"name":"ping"}]}`)})
+		default:
+			t.Fatalf("unexpected method %q", req.Method)
+		}
+	}))
+	defer srv.Close()
+
+	result := TestServerWithTimeout(t.Context(), Server{Name: "http-strict", Transport: TransportHTTP, URL: srv.URL}, time.Second)
+	if !result.OK {
+		t.Fatalf("result failed: %+v", result)
+	}
+	if result.ToolCount != 1 {
+		t.Fatalf("tool count = %d, want 1", result.ToolCount)
+	}
+}
+
 func TestMCPTestHTTPSSESuccess(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var req rpcMessage
