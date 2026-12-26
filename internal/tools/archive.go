@@ -343,7 +343,7 @@ func findArchiveExecutable(dir, tool, named string) (string, error) {
 		if err != nil || found != "" || e.IsDir() || e.Name() != tool {
 			return err
 		}
-		if info, ierr := e.Info(); ierr == nil && info.Mode().IsRegular() {
+		if info, ierr := os.Stat(p); ierr == nil && info.Mode().IsRegular() {
 			found = p
 		}
 		return nil

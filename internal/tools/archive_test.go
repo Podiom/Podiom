@@ -344,3 +344,67 @@ func TestCopyFileMissingSourceReturnsError(t *testing.T) {
 		t.Fatalf("destination should not exist after missing-source error, stat error = %v", err)
 	}
 }
+
+func TestFindArchiveExecutableAgreesWithItself(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "lib"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "bin"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "lib", "rg-real"), []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	linkPath := filepath.Join(dir, "bin", "rg")
+	if err := os.Symlink(filepath.FromSlash("../lib/rg-real"), linkPath); err != nil {
+		if runtime.GOOS == "windows" {
+			t.Skipf("symlinks unavailable: %v", err)
+		}
+		t.Fatal(err)
+	}
+
+	named, namedErr := findArchiveExecutable(dir, "rg", "bin/rg")
+	found, foundErr := findArchiveExecutable(dir, "rg", "")
+	if namedErr != nil {
+		t.Fatalf("named branch: %v", namedErr)
+	}
+	if foundErr != nil {
+		t.Fatalf("search branch: %v (named branch resolved the same file to %q)", foundErr, named)
+	}
+	if found != named {
+		t.Fatalf("search found %q, want %q", found, named)
+	}
+}
+
+func TestFindArchiveExecutableSkipsInvalidSymlinks(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		target string
+	}{
+		{"dangling", "../lib/missing"},
+		{"directory", "../lib"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			if err := os.MkdirAll(filepath.Join(dir, "lib"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.MkdirAll(filepath.Join(dir, "bin"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(filepath.FromSlash(tc.target), filepath.Join(dir, "bin", "rg")); err != nil {
+				if runtime.GOOS == "windows" {
+					t.Skipf("symlinks unavailable: %v", err)
+				}
+				t.Fatal(err)
+			}
+			if _, err := findArchiveExecutable(dir, "rg", "bin/rg"); err == nil {
+				t.Fatalf("named branch accepted %s symlink", tc.name)
+			}
+			if _, err := findArchiveExecutable(dir, "rg", ""); err == nil {
+				t.Fatalf("search branch accepted %s symlink", tc.name)
+			}
+		})
+	}
+}
