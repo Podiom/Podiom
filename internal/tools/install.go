@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 )
@@ -67,6 +68,12 @@ func Install(ctx context.Context, spec Spec, root string, entry ManifestEntry) (
 		}
 	}
 
+	// A package names its own executables, so validation alone cannot know what
+	// is about to land in the shared bin. Record the reserved names already
+	// present, so anything reserved that appears afterwards is identifiable as
+	// this install's doing and safe to remove.
+	before := reservedNamesPresent(root)
+
 	switch spec.Installer {
 	case InstallerBinary:
 		if err := downloadBinary(ctx, spec, d); err != nil {
@@ -79,8 +86,19 @@ func Install(ctx context.Context, spec Spec, root string, entry ManifestEntry) (
 	default:
 		argv, env := Command(spec, d)
 		if err := runInstaller(ctx, argv, env, d); err != nil {
+			// An installer can write part of its payload before failing, so the
+			// sweep has to run on this path too — otherwise a failed install
+			// leaves shadowing binaries behind that no manifest entry records
+			// and Uninstall therefore cannot remove.
+			if shadowErr := sweepReservedNames(root, before); shadowErr != nil {
+				return Result{}, shadowErr
+			}
 			return Result{}, err
 		}
+	}
+
+	if err := sweepReservedNames(root, before); err != nil {
+		return Result{}, err
 	}
 
 	// Verify inside the toolset dirs only — a host binary of the same name
@@ -284,4 +302,55 @@ func tail(s string) string {
 		return s
 	}
 	return "…" + s[len(s)-outputTail:]
+}
+
+// reservedNamesPresent lists the reserved-name executables already sitting in
+// the toolset's PATH directories, keyed by full path. Anything in here before
+// an install is not that install's responsibility.
+func reservedNamesPresent(root string) map[string]bool {
+	present := map[string]bool{}
+	for _, dir := range PathDirs(root) {
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			continue
+		}
+		for _, e := range entries {
+			if reservedTools[strings.ToLower(e.Name())] {
+				present[filepath.Join(dir, e.Name())] = true
+			}
+		}
+	}
+	return present
+}
+
+// sweepReservedNames removes reserved-name executables that appeared in the
+// toolset's PATH directories during an install, and reports them as an error.
+//
+// Validation rejects a reserved tool or package name up front, but a package is
+// free to ship an executable named nothing like itself. The toolset bin sits
+// ahead of the inherited PATH for every agent and for Podiom's own provider-CLI
+// resolution, so such a binary would silently replace the host's git, node or
+// npm. Removing it is the conservative choice: the install is refused outright
+// rather than completing with the shadowing file left in place.
+func sweepReservedNames(root string, before map[string]bool) error {
+	var shadowed []string
+	for p := range reservedNamesPresent(root) {
+		if before[p] {
+			continue
+		}
+		if err := os.Remove(p); err != nil && !os.IsNotExist(err) {
+			return fmt.Errorf("install wrote %s, which shadows the host's %s on every agent's PATH, and it could not be removed: %w", p, filepath.Base(p), err)
+		}
+		shadowed = append(shadowed, filepath.Base(p))
+	}
+	if len(shadowed) == 0 {
+		return nil
+	}
+	sort.Strings(shadowed)
+	noun := "file has"
+	if len(shadowed) > 1 {
+		noun = "files have"
+	}
+	return fmt.Errorf("install refused: it provides %s, which the toolset shares with every agent ahead of the system PATH; the shadowing %s been removed",
+		strings.Join(shadowed, ", "), noun)
 }

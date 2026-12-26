@@ -10,6 +10,7 @@ package tools
 
 import (
 	"fmt"
+	"path"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -200,11 +201,51 @@ func (s Spec) Validate() error {
 
 // checkReserved rejects tool names that would shadow the host's own copy for
 // every agent (see reservedTools).
+//
+// The package is checked too, not only the tool name. The npm prefix and the
+// bin dir are shared by every tool, so what lands on the agent's PATH is named
+// after the package's executables rather than after Spec.Tool — installing the
+// package "npm" under the tool name "mynpm" would still drop npm and npx into
+// the shared bin. Install sweeps for reserved names after the installer runs
+// too, which is what catches a package shipping an executable unrelated to its
+// own name.
 func (s Spec) checkReserved() error {
 	if reservedTools[strings.ToLower(s.Tool)] {
 		return fmt.Errorf("%q is a reserved name: the toolset is shared and sits ahead of the system PATH, so installing it would replace the host's %s for every agent and for Podiom itself", s.Tool, s.Tool)
 	}
+	if pkg := reservedPackageBase(s); pkg != "" {
+		return fmt.Errorf("package %q is a reserved name: the toolset is shared and sits ahead of the system PATH, so installing it would replace the host's %s for every agent and for Podiom itself", pkg, pkg)
+	}
 	return nil
+}
+
+// reservedPackageBase returns the package's own base name when that name is
+// reserved, and "" otherwise. Version suffixes, npm scopes and Go module paths
+// are stripped first, so the comparison is against the name the installer will
+// actually write into the shared bin.
+func reservedPackageBase(s Spec) string {
+	pkg := s.Package
+	if pkg == "" {
+		return ""
+	}
+	switch s.Installer {
+	case InstallerNPM:
+		pkg = npmPackageName(pkg)
+		// A scoped package (@scope/name) is named by its second half.
+		if _, after, ok := strings.Cut(strings.TrimPrefix(pkg, "@"), "/"); ok {
+			pkg = after
+		}
+	case InstallerUV:
+		pkg = uvPackageName(pkg)
+	case InstallerGo:
+		// A module path installs the binary named by its last segment.
+		pkg, _, _ = strings.Cut(pkg, "@")
+		pkg = path.Base(strings.TrimSuffix(pkg, "/"))
+	}
+	if reservedTools[strings.ToLower(pkg)] {
+		return pkg
+	}
+	return ""
 }
 
 // Command returns the argv and extra environment for an install. The same
