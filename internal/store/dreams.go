@@ -122,7 +122,7 @@ func (s *Store) LastSuccessfulDream(ctx context.Context, agentName string) (Drea
 // reply, is not dreamable material.
 const undreamedPredicate = `dreamed_at IS NULL
 	AND EXISTS (SELECT 1 FROM messages m WHERE m.session_id = sessions.id AND m.role = 'user')
-	AND EXISTS (SELECT 1 FROM messages m WHERE m.session_id = sessions.id AND m.role = 'assistant')`
+	AND EXISTS (SELECT 1 FROM messages m WHERE m.session_id = sessions.id AND m.role = 'assistant' AND m.kind = 'message')`
 
 // ListUndreamedSessions returns an agent's dreamable sessions, oldest first, so a
 // dream consolidates them in the order they happened.
