@@ -309,7 +309,8 @@ func (r *testRun) testHTTP(ctx context.Context, server Server) {
 	client := &http.Client{Timeout: DefaultTestTimeout}
 	sessionID := ""
 	if !r.step("start/connect", func() (string, error) {
-		req, err := http.NewRequestWithContext(ctx, http.MethodPost, server.URL, strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}`))
+		payload, _ := json.Marshal(rpcMessage{JSONRPC: "2.0", ID: 1, Method: "initialize", Params: initializeParams()})
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, server.URL, bytes.NewReader(payload))
 		if err != nil {
 			return "", err
 		}
