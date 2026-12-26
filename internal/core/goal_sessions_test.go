@@ -439,12 +439,16 @@ func TestReconcileGoalRateLimitsBackfillsOldSessionOnce(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create goal session: %v", err)
 	}
-	if _, err := c.store.AppendGoalEvent(ctx, store.GoalEvent{
-		GoalID:    goal.ID,
-		SessionID: sess.ID,
-		Kind:      store.GoalEventReviewStarted,
-	}); err != nil {
-		t.Fatalf("append review event: %v", err)
+	for _, event := range []store.GoalEvent{
+		{Kind: store.GoalEventPlanningStarted, RunID: "planning-run"},
+		{Kind: store.GoalEventReviewStarted, RunID: "review-run"},
+		{Kind: store.GoalEventProgress, RunID: "review-run", Body: "Review started checking the changes."},
+	} {
+		event.GoalID = goal.ID
+		event.SessionID = sess.ID
+		if _, err := c.store.AppendGoalEvent(ctx, event); err != nil {
+			t.Fatalf("append %s event: %v", event.Kind, err)
+		}
 	}
 	if _, err := c.AppendErrorMessage(ctx, sess.ID, "rate limited on claude/default; no fallback available"); err != nil {
 		t.Fatalf("append error: %v", err)
@@ -456,6 +460,9 @@ func TestReconcileGoalRateLimitsBackfillsOldSessionOnce(t *testing.T) {
 	}
 	if len(created) != 1 || created[0].SessionID != sess.ID || created[0].Phase != store.GoalRateLimitReview {
 		t.Fatalf("created blocks = %+v, want one review block for session", created)
+	}
+	if created[0].RunID != "review-run" {
+		t.Fatalf("block run ID = %q, want review-run", created[0].RunID)
 	}
 	created, err = c.ReconcileGoalRateLimits(ctx)
 	if err != nil {
