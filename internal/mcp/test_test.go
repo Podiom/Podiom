@@ -101,6 +101,42 @@ func TestMCPTestHTTPJSONSuccess(t *testing.T) {
 	}
 }
 
+func TestMCPTestHTTPInitializeParams(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req rpcMessage
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			t.Errorf("decode: %v", err)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		switch req.Method {
+		case "initialize":
+			params, _ := req.Params.(map[string]any)
+			version, _ := params["protocolVersion"].(string)
+			capabilities, _ := params["capabilities"].(map[string]any)
+			client, _ := params["clientInfo"].(map[string]any)
+			name, _ := client["name"].(string)
+			clientVersion, _ := client["version"].(string)
+			if version == "" || capabilities == nil || name == "" || clientVersion == "" {
+				_ = json.NewEncoder(w).Encode(rpcMessage{JSONRPC: "2.0", ID: req.ID, Error: mustRaw(`{"code":-32602,"message":"Invalid params"}`)})
+				return
+			}
+			_ = json.NewEncoder(w).Encode(rpcMessage{JSONRPC: "2.0", ID: req.ID, Result: mustRaw(`{"protocolVersion":"2024-11-05"}`)})
+		case "initialized":
+			w.WriteHeader(http.StatusAccepted)
+		case "tools/list":
+			_ = json.NewEncoder(w).Encode(rpcMessage{JSONRPC: "2.0", ID: req.ID, Result: mustRaw(`{"tools":[]}`)})
+		default:
+			t.Errorf("unexpected method %q", req.Method)
+		}
+	}))
+	defer srv.Close()
+	result := TestServerWithTimeout(t.Context(), Server{Name: "strict", Transport: TransportHTTP, URL: srv.URL}, time.Second)
+	if !result.OK {
+		t.Fatalf("result failed: %+v", result)
+	}
+}
+
 func TestMCPTestHTTPSSESuccess(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var req rpcMessage
