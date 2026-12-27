@@ -648,18 +648,17 @@ func TestCodexContextStatusParsing(t *testing.T) {
 }
 
 func TestCodexTurnUsageParsing(t *testing.T) {
-	// The "last" node is the per-request breakdown: reasoning output folds into
-	// output, cached input maps to cache-read (and is subtracted from input,
-	// which Codex reports inclusive of it), and there is no cache-write class.
+	// The "last" node already includes reasoning in outputTokens. Cached
+	// input moves to cache-read, and there is no cache-write class.
 	tu, ok := codexTurnUsage(json.RawMessage(codexTokenUsageParams))
 	if !ok {
 		t.Fatal("expected turn usage to parse")
 	}
-	if tu.Input != 80000 || tu.CacheRead != 10000 || tu.Output != 2500 || tu.CacheWrite != 0 {
+	if tu.Input != 80000 || tu.CacheRead != 10000 || tu.Output != 2000 || tu.CacheWrite != 0 {
 		t.Errorf("breakdown = %+v", tu)
 	}
-	if tu.Total() != 92500 {
-		t.Errorf("total = %d, want 92500", tu.Total())
+	if tu.Total() != 92000 {
+		t.Errorf("total = %d, want 92000", tu.Total())
 	}
 
 	// The running total drives repeat suppression in the stream loop.
@@ -670,6 +669,14 @@ func TestCodexTurnUsageParsing(t *testing.T) {
 	// No tokenUsage node → no event.
 	if _, ok := codexTurnUsage(json.RawMessage(`{"threadId":"t-1","turn":{"id":"turn-1"}}`)); ok {
 		t.Error("expected no turn usage without a tokenUsage node")
+	}
+}
+
+func TestCodexTurnUsageWithReasoningAndNoTotal(t *testing.T) {
+	params := json.RawMessage(`{"token_usage":{"last":{"input_tokens":10,"output_tokens":7,"reasoning_output_tokens":5}}}`)
+	usage, ok := codexTurnUsage(params)
+	if !ok || usage.Output != 7 || usage.Total() != 17 {
+		t.Fatalf("turn usage = %+v, ok = %v, want 7 output and 17 total", usage, ok)
 	}
 }
 
@@ -1317,7 +1324,7 @@ func TestCodexStreamsTokenUsage(t *testing.T) {
 	if context == nil || context.UsedTokens != 16770 || context.MaxTokens != 258400 {
 		t.Fatalf("context status = %+v", context)
 	}
-	if usage == nil || usage.Input != 14317 || usage.CacheRead != 2432 || usage.Output != 35 {
+	if usage == nil || usage.Input != 14317 || usage.CacheRead != 2432 || usage.Output != 21 {
 		t.Fatalf("turn usage = %+v", usage)
 	}
 	if rate == nil || rate.UsedPercent != 18 || len(rate.Windows) != 1 {

@@ -2292,8 +2292,9 @@ func codexTurnUsage(params json.RawMessage) (TurnUsage, bool) {
 		// Codex counts cache reads inside inputTokens; the classes are billed
 		// separately here, so the cached share is subtracted out rather than
 		// counted in both.
-		Input:      max(num("input_tokens", "inputTokens")-cached, 0),
-		Output:     num("output_tokens", "outputTokens") + num("reasoning_output_tokens", "reasoningOutputTokens"),
+		Input: max(num("input_tokens", "inputTokens")-cached, 0),
+		// Reasoning tokens are already included in outputTokens.
+		Output:     num("output_tokens", "outputTokens"),
 		CacheRead:  cached,
 		CacheWrite: 0, // Codex does not report a cache-creation class.
 	}
