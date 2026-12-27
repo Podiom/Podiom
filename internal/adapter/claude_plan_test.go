@@ -45,7 +45,7 @@ func TestClaudePlansDirHonorsUserSetting(t *testing.T) {
 
 	elsewhere := t.TempDir()
 	if err := os.WriteFile(filepath.Join(profile, "settings.json"),
-		[]byte(`{"plansDirectory": "`+elsewhere+`"}`), 0o644); err != nil {
+		[]byte(`{"plansDirectory": "`+filepath.ToSlash(elsewhere)+`"}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if got := claudePlansDir(profile, workspace); got != elsewhere {
@@ -63,6 +63,35 @@ func TestClaudePlansDirHonorsUserSetting(t *testing.T) {
 	}
 	if got, want := claudePlansDir(profile, workspace), filepath.Join(workspace, "docs", "plans"); got != want {
 		t.Fatalf("relative user plansDirectory: got %q want %q", got, want)
+	}
+}
+
+func TestClaudePlansDirLocalSettings(t *testing.T) {
+	for _, tc := range []struct {
+		name, local, shared, want string
+	}{
+		{"local only", `{"plansDirectory":"local"}`, "", "local"},
+		{"local overrides shared", `{"plansDirectory":"local"}`, `{"plansDirectory":"shared"}`, "local"},
+		{"no local override", `{}`, `{"plansDirectory":"shared"}`, "shared"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			workspace := t.TempDir()
+			dir := filepath.Join(workspace, ".claude")
+			if err := os.MkdirAll(dir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, "settings.local.json"), []byte(tc.local), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if tc.shared != "" {
+				if err := os.WriteFile(filepath.Join(dir, "settings.json"), []byte(tc.shared), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if got, want := claudePlansDir(t.TempDir(), workspace), filepath.Join(workspace, tc.want); got != want {
+				t.Fatalf("plans dir: got %q want %q", got, want)
+			}
+		})
 	}
 }
 
