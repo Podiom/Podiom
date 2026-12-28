@@ -73,7 +73,7 @@ func (c *Core) HandleSlashCommand(ctx context.Context, sessionID, input string) 
 		if arg == "default" {
 			profile = ""
 		} else {
-			got, ok := c.profiles[arg]
+			got, ok := c.lookupProfile(arg)
 			if !ok {
 				return SlashResult{Handled: true, Session: sess, Notice: fmt.Sprintf("Unknown profile %q", arg)}, nil
 			}
