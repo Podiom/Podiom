@@ -104,6 +104,28 @@ func TestAggregateTokenUsage(t *testing.T) {
 	}
 }
 
+func TestAggregateTokenUsageSortsTiesByAgent(t *testing.T) {
+	sessions := []store.Session{
+		{AgentName: "charlie", Usage: store.SessionUsage{InputTokens: 1}},
+		{AgentName: "alice"},
+		{AgentName: "bob"},
+		{AgentName: "alice"},
+	}
+
+	want := []string{"charlie", "alice", "bob"}
+	for run := 0; run < 100; run++ {
+		got := aggregateTokenUsage(sessions)
+		if len(got.ByAgent) != len(want) {
+			t.Fatalf("run %d: len(ByAgent) = %d, want %d", run, len(got.ByAgent), len(want))
+		}
+		for i, name := range want {
+			if got.ByAgent[i].Agent != name {
+				t.Fatalf("run %d: ByAgent[%d].Agent = %q, want %q", run, i, got.ByAgent[i].Agent, name)
+			}
+		}
+	}
+}
+
 func TestAggregateByModel(t *testing.T) {
 	sessions := []store.Session{
 		{
@@ -135,6 +157,28 @@ func TestAggregateByModel(t *testing.T) {
 	for i := range want {
 		if got[i] != want[i] {
 			t.Errorf("models[%d] = %+v, want %+v", i, got[i], want[i])
+		}
+	}
+}
+
+func TestAggregateByModelSortsTiesByModel(t *testing.T) {
+	sessions := []store.Session{
+		{Model: "model-z", Usage: store.SessionUsage{InputTokens: 20}},
+		{Model: "model-a", Usage: store.SessionUsage{InputTokens: 5}},
+		{Model: "model-m", Usage: store.SessionUsage{InputTokens: 10}},
+		{Model: "model-a", Usage: store.SessionUsage{InputTokens: 5}},
+	}
+
+	want := []string{"model-z", "model-a", "model-m"}
+	for run := 0; run < 100; run++ {
+		got := aggregateByModel(sessions)
+		if len(got) != len(want) {
+			t.Fatalf("run %d: len(models) = %d, want %d", run, len(got), len(want))
+		}
+		for i, name := range want {
+			if got[i].Model != name {
+				t.Fatalf("run %d: models[%d].Model = %q, want %q", run, i, got[i].Model, name)
+			}
 		}
 	}
 }
