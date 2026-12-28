@@ -258,7 +258,7 @@ func newUpdateApplyCmd(addr *string) *cobra.Command {
 	}
 	cmd.Flags().StringVar(&version, "version", "latest", "release tag to install, or latest")
 	cmd.Flags().StringVar(&installDir, "install-dir", "", "override binary install directory")
-	cmd.Flags().BoolVar(&yes, "yes", false, "skip confirmation prompt")
+	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "skip the confirmation prompt")
 	cmd.Flags().BoolVar(&force, "force", false, "allow updating dev, dirty, clean-source, or same-version builds")
 	return cmd
 }

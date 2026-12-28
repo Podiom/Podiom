@@ -80,6 +80,17 @@ func TestConfirmOverwriteDefaultsNo(t *testing.T) {
 	}
 }
 
+func TestUpdateApplyAcceptsYesShorthand(t *testing.T) {
+	addr := "127.0.0.1:1"
+	cmd := newUpdateApplyCmd(&addr)
+	if err := cmd.ParseFlags([]string{"-y"}); err != nil {
+		t.Fatal(err)
+	}
+	if yes, err := cmd.Flags().GetBool("yes"); err != nil || !yes {
+		t.Fatalf("--yes after -y = %v, %v; want true, nil", yes, err)
+	}
+}
+
 func TestAgentsUpdateRejectsYesWithoutGenerateSoul(t *testing.T) {
 	addr := "127.0.0.1:1"
 	cmd := newAgentsUpdateCmd(&addr)
