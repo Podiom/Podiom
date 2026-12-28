@@ -242,3 +242,37 @@ func TestFormatTokensDetailShowsUsageAndModelBreakdown(t *testing.T) {
 		}
 	}
 }
+
+func TestAggregateTokenUsageAndByModelTieOrderStable(t *testing.T) {
+	sessions := []store.Session{
+		{AgentName: "charlie", Model: "model-c", Usage: store.SessionUsage{InputTokens: 100}},
+		{AgentName: "alice", Model: "model-a", Usage: store.SessionUsage{InputTokens: 100}},
+		{AgentName: "bob", Model: "model-b", Usage: store.SessionUsage{InputTokens: 100}},
+		{AgentName: "delta", Model: "model-d", Usage: store.SessionUsage{InputTokens: 200}},
+	}
+
+	wantAgents := []string{"delta", "alice", "bob", "charlie"}
+	wantModels := []string{"model-d", "model-a", "model-b", "model-c"}
+
+	for i := 0; i < 200; i++ {
+		stats := aggregateTokenUsage(sessions)
+		if len(stats.ByAgent) != len(wantAgents) {
+			t.Fatalf("iter %d: len(ByAgent) = %d, want %d", i, len(stats.ByAgent), len(wantAgents))
+		}
+		for j, want := range wantAgents {
+			if stats.ByAgent[j].Agent != want {
+				t.Fatalf("iter %d: ByAgent[%d] = %q, want %q", i, j, stats.ByAgent[j].Agent, want)
+			}
+		}
+
+		models := aggregateByModel(sessions)
+		if len(models) != len(wantModels) {
+			t.Fatalf("iter %d: len(models) = %d, want %d", i, len(models), len(wantModels))
+		}
+		for j, want := range wantModels {
+			if models[j].Model != want {
+				t.Fatalf("iter %d: models[%d] = %q, want %q", i, j, models[j].Model, want)
+			}
+		}
+	}
+}

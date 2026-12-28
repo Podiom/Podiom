@@ -235,7 +235,11 @@ func aggregateTokenUsage(sessions []store.Session) TokenStats {
 		agents = append(agents, *a)
 	}
 	sort.Slice(agents, func(i, j int) bool {
-		return agents[i].Usage.Total() > agents[j].Usage.Total()
+		ti, tj := agents[i].Usage.Total(), agents[j].Usage.Total()
+		if ti != tj {
+			return ti > tj
+		}
+		return agents[i].Agent < agents[j].Agent
 	})
 
 	return TokenStats{
@@ -260,7 +264,10 @@ func aggregateByModel(sessions []store.Session) []ModelTokenStats {
 		models = append(models, ModelTokenStats{Model: m, Total: t})
 	}
 	sort.Slice(models, func(i, j int) bool {
-		return models[i].Total > models[j].Total
+		if models[i].Total != models[j].Total {
+			return models[i].Total > models[j].Total
+		}
+		return models[i].Model < models[j].Model
 	})
 	return models
 }
