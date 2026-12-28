@@ -89,8 +89,10 @@ never pin, edit, or unpin one.
 Only you change status (pause/resume, mark done, reopen, abandon). The agent's
 single transition is *proposing* completion, which attaches a closing report
 that walks through each success criterion — you then **Mark done** or
-**Reopen**. Deleting a goal removes its timeline and access requests but keeps
-every session the agent ran.
+**Reopen**. Marking a goal done, whether from the dashboard or a notification,
+or abandoning it removes schedules created by its plan without deleting their
+existing sessions. Deleting a goal removes its timeline and access requests but
+keeps every session the agent ran.
 
 ## Reviews
 
