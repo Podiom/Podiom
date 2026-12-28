@@ -23,6 +23,25 @@ func TestFallbackName(t *testing.T) {
 			wantDescription: "Started with: ",
 		},
 		{
+			name: "photo only first user message",
+			history: []store.Message{
+				{Role: store.RoleUser, Attachments: []store.Attachment{{Name: "map.jpg"}}},
+				{Role: store.RoleAssistant, Content: "A map"},
+				{Role: store.RoleUser, Content: "Show the route"},
+			},
+			wantName:        "[Attached photo: map.jpg]",
+			wantDescription: "Started with: [Attached photo: map.jpg] Response: A map",
+		},
+		{
+			name: "assistant photo with a caption",
+			history: []store.Message{
+				{Role: store.RoleUser, Content: "Draw a route"},
+				{Role: store.RoleAssistant, Content: "Here", Attachments: []store.Attachment{{Name: "route.png"}}},
+			},
+			wantName:        "Draw a route",
+			wantDescription: "Started with: Draw a route Response: Here [Attached photo: route.png]",
+		},
+		{
 			name: "long user message",
 			history: []store.Message{
 				{Role: store.RoleUser, Content: "  one two three four five six seven!!!  "},
