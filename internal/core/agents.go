@@ -106,8 +106,14 @@ func (c *Core) UpdateAgent(ctx context.Context, agent store.Agent) (store.Agent,
 	if err := c.validateAgentTargets(agent); err != nil {
 		return store.Agent{}, err
 	}
-	if err := scaffoldAgent(c.AgentPaths(agent.Name), agent.Name); err != nil {
+	paths := c.AgentPaths(agent.Name)
+	if err := scaffoldAgent(paths, agent.Name); err != nil {
 		return store.Agent{}, err
+	}
+	// Same best-effort re-link as CreateAgent: the create-time call only warns on
+	// failure, and agents created before the skills union never had one.
+	if err := skills.EnsureClaudeWorkspaceLink(paths.Workspace); err != nil {
+		c.log.Warn("could not link skills into agent workspace", "agent", agent.Name, "error", err)
 	}
 	updated, err := c.store.UpdateAgent(ctx, agent)
 	if err != nil {
