@@ -627,7 +627,7 @@ func serverFromMap(name string, cfg map[string]any, src Source) Server {
 func claudeServerConfig(s Server) map[string]any {
 	out := map[string]any{}
 	if s.Transport == TransportHTTP {
-		out["transport"] = "http"
+		out["type"] = "http"
 		out["url"] = s.URL
 		return out
 	}

@@ -269,6 +269,28 @@ func TestClaudeAndCodexConfigsInjectResolvedEnvValues(t *testing.T) {
 	}
 }
 
+func TestClaudeConfigHTTPServerUsesTypeKey(t *testing.T) {
+	server := Server{Name: "probe", Transport: TransportHTTP, URL: "http://127.0.0.1:9999/mcp"}
+	claudeCfg := ClaudeConfig([]Server{server}, nil)
+	mcpServers, ok := claudeCfg["mcpServers"].(map[string]any)
+	if !ok {
+		t.Fatalf("claude config missing mcpServers: %+v", claudeCfg)
+	}
+	entry, ok := mcpServers["probe"].(map[string]any)
+	if !ok {
+		t.Fatalf("claude config missing server entry: %+v", mcpServers)
+	}
+	if entry["type"] != "http" {
+		t.Fatalf("claude config http entry type = %v, want \"http\"; entry: %+v", entry["type"], entry)
+	}
+	if _, has := entry["transport"]; has {
+		t.Fatalf("claude config http entry must not use transport key: %+v", entry)
+	}
+	if entry["url"] != server.URL {
+		t.Fatalf("claude config http entry url = %v", entry["url"])
+	}
+}
+
 func TestCodexConfigOverridesPreserveInlineEnvTable(t *testing.T) {
 	server := Server{
 		Name:      "unifi-network",
