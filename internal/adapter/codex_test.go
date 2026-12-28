@@ -1135,6 +1135,51 @@ func TestCodexNativeAgentActivityParsingAndEnrichment(t *testing.T) {
 	}
 }
 
+func TestCodexThreadSourceAgentPathAndSubAgentActivity(t *testing.T) {
+	if got := codexThreadSourceAgentPath("cli"); got != "" {
+		t.Fatalf("plain string source = %q, want empty", got)
+	}
+	if got := codexThreadSourceAgentPath("vscode"); got != "" {
+		t.Fatalf("plain string vscode source = %q, want empty", got)
+	}
+
+	settings := TurnSettings{
+		NativeAgents: []NativeAgent{{
+			PodiomName: "Researcher",
+			Name:       "podiom_researcher_12345678",
+			ConfigPath: filepath.Join(t.TempDir(), "podiom_researcher_12345678.toml"),
+		}},
+	}
+	track := codexNativeAgentTrack{nativeAgentTasks: map[string]NativeAgentActivity{}}
+
+	activities := codexNativeAgentActivities("thread/started", json.RawMessage(`{
+		"thread":{
+			"id":"agent-thread-subagent",
+			"parentThreadId":"thread-1",
+			"source":{
+				"subAgent":{
+					"thread_spawn":{
+						"agent_path":"podiom_researcher_12345678"
+					}
+				}
+			}
+		}
+	}`))
+	if len(activities) != 1 {
+		t.Fatalf("activities = %+v, want one", activities)
+	}
+	if activities[0].ProviderAgentName != "podiom_researcher_12345678" {
+		t.Fatalf("ProviderAgentName = %q, want podiom_researcher_12345678", activities[0].ProviderAgentName)
+	}
+	enriched, ok := enrichCodexNativeAgentActivity(settings, &track, activities[0])
+	if !ok {
+		t.Fatal("subAgent thread activity was dropped")
+	}
+	if enriched.DisplayName != "Researcher" {
+		t.Fatalf("DisplayName = %q, want Researcher", enriched.DisplayName)
+	}
+}
+
 func TestCodexAgentStateStatus(t *testing.T) {
 	tests := []struct {
 		name   string
