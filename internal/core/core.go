@@ -237,6 +237,13 @@ func validateAgentName(name string) error {
 	return nil
 }
 
+func (c *Core) lookupProfile(name string) (config.Profile, bool) {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	p, ok := c.profiles[name]
+	return p, ok
+}
+
 func (c *Core) profileDir(provider config.Provider, name string) string {
 	if name == "" {
 		return ""

@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -605,6 +606,43 @@ func TestProfileSlashSwitchesTargetAndClearsHandle(t *testing.T) {
 	if result.Session.ProviderHandle != "" {
 		t.Fatalf("profile switch should clear provider handle, got %q", result.Session.ProviderHandle)
 	}
+}
+
+func TestHandleSlashCommandProfileConcurrentSetProfiles(t *testing.T) {
+	ctx := context.Background()
+	c, cleanup := newTestCore(t)
+	defer cleanup()
+
+	work := config.Profile{Name: "work", Provider: config.ProviderClaude, ConfigDir: filepath.Join(t.TempDir(), "work")}
+	c.SetProfiles([]config.Profile{work})
+
+	if _, err := c.CreateAgent(ctx, CreateAgentRequest{Name: "racer", Provider: config.ProviderClaude}); err != nil {
+		t.Fatalf("create agent: %v", err)
+	}
+	session, err := c.CreateSession(ctx, CreateSessionRequest{AgentName: "racer", Origin: store.OriginWeb})
+	if err != nil {
+		t.Fatalf("create session: %v", err)
+	}
+
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		for i := 0; i < 200; i++ {
+			if i%2 == 0 {
+				c.SetProfiles([]config.Profile{work})
+			} else {
+				c.SetProfiles(nil)
+			}
+		}
+	}()
+	go func() {
+		defer wg.Done()
+		for i := 0; i < 200; i++ {
+			_, _ = c.HandleSlashCommand(ctx, session.ID, "/profile work")
+		}
+	}()
+	wg.Wait()
 }
 
 func TestRateLimitFallbackSwitchesProviderWithReplayHistory(t *testing.T) {
