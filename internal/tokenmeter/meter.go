@@ -118,6 +118,8 @@ func (m *Meter) observeLocked(provider config.Provider, profile, pk string) {
 		}
 		st := m.stateLocked(pk, key)
 		if !st.havePercent {
+			// Tokens sent before the first reading cannot explain the next percent change.
+			st.pendingTokens = 0
 			st.lastPercent = w.UsedPercent
 			st.havePercent = true
 			continue

@@ -129,3 +129,22 @@ func TestExternalWindowMovementRebaselinesWithoutSkewingNextDelta(t *testing.T) 
 		t.Fatalf("calibrated 5-hour percent = %v, want ~2.0 (external 30%% movement must not be folded in)", est.FiveHourPercent)
 	}
 }
+
+func TestCalibrationIgnoresTokensBeforeFirstSnapshot(t *testing.T) {
+	var snaps []usage.Snapshot
+	m := New(snapFn(&snaps))
+	m.RecordTokens(config.ProviderClaude, "", 900_000)
+
+	snaps = []usage.Snapshot{claudeSnap("claude", 50, 5)}
+	m.Estimate(config.ProviderClaude, "", 900_000) // Establish the baseline.
+	m.RecordTokens(config.ProviderClaude, "", 100_000)
+	snaps[0] = claudeSnap("claude", 60, 6)
+
+	est := m.Estimate(config.ProviderClaude, "", 100_000)
+	if got := m.windows["claude"][usage.WindowFiveHour].tokensPerPercent; got != 10_000 {
+		t.Errorf("tokens per percent = %v, want 10000", got)
+	}
+	if est.FiveHourPercent != 10 {
+		t.Errorf("5-hour percent = %v, want 10", est.FiveHourPercent)
+	}
+}
