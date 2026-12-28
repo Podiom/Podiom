@@ -304,3 +304,25 @@ func TestResolveAddr(t *testing.T) {
 		})
 	}
 }
+
+func TestUpdateApplyAcceptsYesShorthand(t *testing.T) {
+	t.Setenv("PODIOM_HOME", t.TempDir())
+	addr := ""
+	cmd := newUpdateApplyCmd(&addr)
+	if f := cmd.Flags().ShorthandLookup("y"); f == nil || f.Name != "yes" {
+		t.Fatalf("expected -y shorthand for --yes, got %+v", f)
+	}
+	cmd.SetArgs([]string{"-y", "--install-dir", t.TempDir()})
+	cmd.SetIn(strings.NewReader(""))
+	var out bytes.Buffer
+	cmd.SetOut(&out)
+	cmd.SetErr(&out)
+
+	err := cmd.Execute()
+	if err == nil {
+		t.Fatal("expected dev-build error without --force, got nil")
+	}
+	if strings.Contains(err.Error(), "unknown shorthand flag") {
+		t.Fatalf("expected -y to be accepted, got: %v", err)
+	}
+}
