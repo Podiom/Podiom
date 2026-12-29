@@ -1864,7 +1864,7 @@ func codexThreadSourceAgentPath(source any) string {
 	if !ok {
 		return ""
 	}
-	subagent, ok := root["subagent"].(map[string]any)
+	subagent, ok := root["subAgent"].(map[string]any)
 	if !ok {
 		return ""
 	}

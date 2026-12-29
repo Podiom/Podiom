@@ -2113,3 +2113,53 @@ func TestCodexUnregisterTurnClearsLateBufferedNotifications(t *testing.T) {
 		t.Fatalf("file change entries after unregister = %d, want 0", got)
 	}
 }
+
+func TestCodexThreadSourceAgentPathUsesSubAgentKey(t *testing.T) {
+	const agentPath = "/home/u/.codex/agents/podiom-dinesh.toml"
+	activities := codexNativeAgentActivities("thread/started", json.RawMessage(`{
+		"thread":{
+			"id":"agent-thread-sub",
+			"parentThreadId":"thread-1",
+			"agentRole":null,
+			"agentNickname":null,
+			"source":{
+				"subAgent":{
+					"thread_spawn":{
+						"agent_path":"`+agentPath+`"
+					}
+				}
+			}
+		}
+	}`))
+	if len(activities) != 1 {
+		t.Fatalf("thread activities = %+v, want one", activities)
+	}
+	if activities[0].ProviderAgentName != agentPath {
+		t.Fatalf("ProviderAgentName = %q, want %q", activities[0].ProviderAgentName, agentPath)
+	}
+
+	settings := TurnSettings{
+		NativeAgents: []NativeAgent{{
+			PodiomName: "Dinesh",
+			Name:       "podiom_dinesh",
+			ConfigPath: agentPath,
+		}},
+	}
+	track := codexNativeAgentTrack{nativeAgentTasks: map[string]NativeAgentActivity{}}
+	enriched, ok := enrichCodexNativeAgentActivity(settings, &track, activities[0])
+	if !ok {
+		t.Fatal("enriched thread activity was dropped")
+	}
+	if enriched.DisplayName != "Dinesh" || enriched.PodiomAgentName != "Dinesh" {
+		t.Fatalf("enriched = %+v, want DisplayName/PodiomAgentName Dinesh", enriched)
+	}
+
+	if got := codexThreadSourceAgentPath("cli"); got != "" {
+		t.Fatalf("plain string source = %q, want empty", got)
+	}
+	if got := codexThreadSourceAgentPath(map[string]any{
+		"subagent": map[string]any{"thread_spawn": map[string]any{"agent_path": agentPath}},
+	}); got != "" {
+		t.Fatalf("lowercase subagent source = %q, want empty", got)
+	}
+}
