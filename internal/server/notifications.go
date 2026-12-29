@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"strconv"
@@ -260,11 +261,11 @@ func (s *Server) RequestPending(kind notify.ResourceKind, requestID string) bool
 // Used where a decision does not pass through the goal timeline — the in-memory
 // permission and user-input relays — so answering in the dashboard still settles the
 // notification on every other device.
-func (s *Server) resolveNotificationsFor(r *http.Request, kind notify.ResourceKind, resourceID string) {
+func (s *Server) resolveNotificationsFor(ctx context.Context, kind notify.ResourceKind, resourceID string) {
 	if s.core == nil || resourceID == "" {
 		return
 	}
-	changed, err := s.core.Store().ResolveNotificationsByResource(r.Context(), string(kind), resourceID)
+	changed, err := s.core.Store().ResolveNotificationsByResource(ctx, string(kind), resourceID)
 	if err != nil {
 		return
 	}

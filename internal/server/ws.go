@@ -12,6 +12,7 @@ import (
 	"github.com/Podiom/Podiom/internal/config"
 	"github.com/Podiom/Podiom/internal/core"
 	"github.com/Podiom/Podiom/internal/gateway"
+	"github.com/Podiom/Podiom/internal/notify"
 	"github.com/Podiom/Podiom/internal/store"
 	"github.com/Podiom/Podiom/internal/tokenmeter"
 	"github.com/Podiom/Podiom/internal/usage"
@@ -337,6 +338,7 @@ func (s *Server) handleWSMessage(ctx context.Context, writer *wsWriter, msg Clie
 		if !decided && !restored {
 			return errors.New("permission request not found")
 		}
+		s.resolveNotificationsFor(ctx, notify.ResourcePermissionRequest, msg.RequestID)
 		return nil
 	case "user_input_decision":
 		if msg.Input == nil {
@@ -347,6 +349,7 @@ func (s *Server) handleWSMessage(ctx context.Context, writer *wsWriter, msg Clie
 		if !decided && !restored {
 			return errors.New("user input request not found")
 		}
+		s.resolveNotificationsFor(ctx, notify.ResourceSessionQuestion, msg.RequestID)
 		return nil
 	case "fallback_decision":
 		if msg.FallbackDecision == nil {
