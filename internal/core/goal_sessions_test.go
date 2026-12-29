@@ -601,3 +601,48 @@ func TestGoalReviewPromptCarriesHeaderOnlyAnswer(t *testing.T) {
 		t.Error("review prompt included a secondary heading or an unlabeled answer")
 	}
 }
+
+func TestStreamTurnMarksGoalRunFailedWhenSetGoalRunTurnFails(t *testing.T) {
+	ctx := context.Background()
+	c, fake, cleanup := newScheduledTestCore(t)
+	defer cleanup()
+	fake.Responses = []string{"planned"}
+
+	if _, err := c.CreateAgent(ctx, CreateAgentRequest{Name: "lead", Provider: config.ProviderClaude}); err != nil {
+		t.Fatalf("create agent: %v", err)
+	}
+	goal, err := c.CreateGoal(ctx, store.Goal{Title: "Ship it", LeadAgent: "lead"})
+	if err != nil {
+		t.Fatalf("create goal: %v", err)
+	}
+	sess, err := c.StartGoalPlanning(ctx, goal.ID)
+	if err != nil {
+		t.Fatalf("start goal planning: %v", err)
+	}
+
+	if _, err := c.store.DB().ExecContext(ctx, `
+		CREATE TRIGGER fail_goal_run_turn_update
+		BEFORE UPDATE OF turn_message_id ON goal_runs
+		BEGIN
+			SELECT RAISE(ABORT, 'simulated turn_message_id failure');
+		END
+	`); err != nil {
+		t.Fatalf("create trigger: %v", err)
+	}
+
+	if _, err := c.StreamTurn(ctx, sess.ID, "follow up", TurnOptions{}); err == nil {
+		t.Fatal("expected StreamTurn to fail when SetGoalRunTurn aborts")
+	}
+
+	runs, err := c.store.ListGoalRuns(ctx, goal.ID, 10)
+	if err != nil {
+		t.Fatalf("list goal runs: %v", err)
+	}
+	if len(runs) < 2 {
+		t.Fatalf("got %d goal runs, want at least 2 (planning + failed follow-up)", len(runs))
+	}
+	latest := runs[0]
+	if latest.Status != store.GoalRunFailed {
+		t.Fatalf("latest goal run %s status = %q, want %q", latest.ID, latest.Status, store.GoalRunFailed)
+	}
+}
