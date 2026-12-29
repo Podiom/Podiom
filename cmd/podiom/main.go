@@ -1054,9 +1054,8 @@ func runCLIChat(ctx context.Context, c *client.Client, chatReq client.ChatReques
 					if err := c.DecideUserInput(ctx, event.Input.ID, decision); err != nil {
 						return err
 					}
-					// Turn-ending providers need the answer re-sent as a
-					// follow-up turn; blocking providers resume on the decision.
-					if info, ok := config.ProviderInfoFor(event.Input.Provider); ok && info.QuestionEndsTurn {
+					// Blocking questions resume on the decision alone.
+					if event.Input.EndsTurn {
 						followup = text
 					}
 				}
