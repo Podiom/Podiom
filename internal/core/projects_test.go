@@ -699,6 +699,60 @@ func TestUpdateTaskValidatesProjectMove(t *testing.T) {
 	}
 }
 
+// UpdateTask must reject a move to a goal that does not exist, mirroring
+// CreateTask, instead of persisting a dangling GoalID. A real goal is
+// accepted, and — unlike CreateTask — the goal's project is not inherited:
+// the task keeps its own project.
+func TestUpdateTaskValidatesGoalChange(t *testing.T) {
+	ctx := context.Background()
+	c, _, cleanup := newScheduledTestCore(t)
+	defer cleanup()
+
+	if _, err := c.CreateAgent(ctx, CreateAgentRequest{Name: "jared", Provider: config.ProviderClaude}); err != nil {
+		t.Fatalf("create agent: %v", err)
+	}
+	for _, id := range []string{"alpha", "beta"} {
+		if _, err := c.CreateProject(ctx, projects.Project{ID: id, Name: id}); err != nil {
+			t.Fatalf("create project %q: %v", id, err)
+		}
+	}
+	goal, err := c.CreateGoal(ctx, store.Goal{Title: "Ship it", LeadAgent: "jared", ProjectID: "beta"})
+	if err != nil {
+		t.Fatalf("create goal: %v", err)
+	}
+	task, err := c.CreateTask(ctx, store.Task{Title: "Draft docs", ProjectID: "alpha"})
+	if err != nil {
+		t.Fatalf("create task: %v", err)
+	}
+
+	task.GoalID = "missing"
+	if _, err := c.UpdateTask(ctx, task); err == nil {
+		t.Error("expected move to unknown goal to fail")
+	}
+	stored, err := c.GetTask(ctx, task.ID)
+	if err != nil {
+		t.Fatalf("get task: %v", err)
+	}
+	if stored.GoalID != "" {
+		t.Errorf("goal after rejected move = %q, want empty", stored.GoalID)
+	}
+	if stored.ProjectID != "alpha" {
+		t.Errorf("project after rejected move = %q, want alpha", stored.ProjectID)
+	}
+
+	task.GoalID = goal.ID
+	updated, err := c.UpdateTask(ctx, task)
+	if err != nil {
+		t.Fatalf("move to existing goal: %v", err)
+	}
+	if updated.GoalID != goal.ID {
+		t.Errorf("goal after move = %q, want %q", updated.GoalID, goal.ID)
+	}
+	if updated.ProjectID != "alpha" {
+		t.Errorf("project after goal move = %q, want alpha (no inheritance)", updated.ProjectID)
+	}
+}
+
 func TestUpdateTaskRejectsBlankTitle(t *testing.T) {
 	ctx := context.Background()
 	c, _, cleanup := newScheduledTestCore(t)
