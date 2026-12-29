@@ -123,6 +123,10 @@ func (s *Server) storeCredential(w http.ResponseWriter, r *http.Request) {
 			cred.Purpose = c.Purpose
 		}
 		cred.GoalID = c.GoalID
+		// created_at is immutable: a rotation replaces the value, not when the
+		// credential was first stored. Leaving it blank would let the store
+		// stamp today's date over the original one.
+		cred.CreatedAt = c.CreatedAt
 		break
 	}
 	if err := s.core.StoreCredential(r.Context(), cred); err != nil {

@@ -266,3 +266,49 @@ func TestDeleteCredentialRefreshesCredentials(t *testing.T) {
 		t.Fatalf("RefreshCredentials after delete = %d, want 2: the revoked credential stays live in the running provider process", got)
 	}
 }
+
+// TestStoreCredentialRotationKeepsCreatedAt pins the creation date across a
+// value replacement. created_at is immutable in the schema and in the store
+// triggers, so overwriting the value must not read as a new credential.
+func TestStoreCredentialRotationKeepsCreatedAt(t *testing.T) {
+	_, srv, cleanup := newAgentAPITestServer(t)
+	defer cleanup()
+
+	const originalCreatedAt = "2024-01-02T03:04:05Z"
+	if err := srv.core.StoreCredential(context.Background(), creds.Credential{
+		Name:      "GITHUB_TOKEN",
+		Value:     "original",
+		Purpose:   "gh API",
+		GoalID:    "g1",
+		CreatedAt: originalCreatedAt,
+	}); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+
+	// Replacing the value with overwrite=true is the normal rotation. The
+	// original metadata must survive, and so must when the credential was
+	// first stored.
+	rr := postCredential(t, srv, `{"name":"GITHUB_TOKEN","value":"rotated","overwrite":true}`)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("overwrite: %d %s", rr.Code, rr.Body.String())
+	}
+
+	var got credentialView
+	if err := json.NewDecoder(rr.Body).Decode(&got); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if got.CreatedAt != originalCreatedAt {
+		t.Fatalf("rotation restamped created_at: got %q, want %q", got.CreatedAt, originalCreatedAt)
+	}
+	if got.Purpose != "gh API" || got.GoalID != "g1" {
+		t.Fatalf("rotation dropped metadata: %+v", got)
+	}
+
+	stored, err := srv.core.ListCredentials(context.Background())
+	if err != nil {
+		t.Fatalf("list: %v", err)
+	}
+	if len(stored) != 1 || stored[0].CreatedAt != originalCreatedAt {
+		t.Fatalf("stored credential was restamped: %+v", stored)
+	}
+}
