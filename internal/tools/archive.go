@@ -203,6 +203,11 @@ func resolveEntry(dest, name string) (string, error) {
 		return "", fmt.Errorf("archive entry %q: %w", name, err)
 	}
 	target := filepath.Join(dest, filepath.FromSlash(path.Clean(name)))
+	if target == filepath.Clean(dest) {
+		// The archive's own root member, as `tar czf x.tar.gz .` emits ("./").
+		// It is the extraction directory itself, so there is nothing to escape.
+		return target, nil
+	}
 	// checkArchivePath is lexical, so it cannot see a symlink an EARLIER entry
 	// already wrote. "a -> ." followed by "a/b -> .." walks the extraction out
 	// of dest without any entry name containing "..". Resolve what is actually

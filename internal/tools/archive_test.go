@@ -408,3 +408,60 @@ func TestFindArchiveExecutableSkipsInvalidSymlinks(t *testing.T) {
 		})
 	}
 }
+
+// An archive built with `tar czf x.tar.gz .` starts with a "./" root member.
+// That is the extraction directory itself, not a symlink escape, and the
+// files behind it must still extract. The barrier must still bite on a
+// literal escape and on a symlink chain out of dest.
+func TestExtractArchiveAcceptsRootEntry(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		payload []byte
+	}{
+		{"tar", makeTarGz(t, []tarEntry{
+			{name: "./", dir: true, mode: 0o755},
+			{name: "./mytool", body: "hi", mode: 0o755},
+		})},
+		{"zip", makeZip(t, []tarEntry{
+			{name: "./", dir: true, mode: 0o755 | int64(os.ModeDir)},
+			{name: "./mytool", body: "hi", mode: 0o755},
+		})},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := filepath.Join(t.TempDir(), "extract")
+			src := filepath.Join(t.TempDir(), "archive")
+			if err := os.WriteFile(src, tc.payload, 0o644); err != nil {
+				t.Fatalf("write archive: %v", err)
+			}
+			if err := extractArchive(src, dir); err != nil {
+				t.Fatalf("archive with a root entry was rejected: %v", err)
+			}
+			got, err := os.ReadFile(filepath.Join(dir, "mytool"))
+			if err != nil || string(got) != "hi" {
+				t.Fatalf("mytool = %q, %v", got, err)
+			}
+		})
+	}
+
+	for _, tc := range []struct {
+		name    string
+		payload []byte
+	}{
+		{"literal escape", makeTarGz(t, []tarEntry{{name: "../escape", body: "pwned", mode: 0o644}})},
+		{"symlink chain", makeTarGz(t, []tarEntry{
+			{name: "a", link: "..", mode: 0o777},
+			{name: "a/b", body: "pwned", mode: 0o644},
+		})},
+	} {
+		t.Run(tc.name+" still rejected", func(t *testing.T) {
+			dir := filepath.Join(t.TempDir(), "extract")
+			src := filepath.Join(t.TempDir(), "archive")
+			if err := os.WriteFile(src, tc.payload, 0o644); err != nil {
+				t.Fatalf("write archive: %v", err)
+			}
+			if err := extractArchive(src, dir); err == nil {
+				t.Fatal("escaping entry was accepted")
+			}
+		})
+	}
+}
