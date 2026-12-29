@@ -304,3 +304,23 @@ func TestResolveAddr(t *testing.T) {
 		})
 	}
 }
+
+func TestUpdateApplyTakesTheYesShorthand(t *testing.T) {
+	t.Setenv("PODIOM_HOME", t.TempDir())
+	addr := ""
+	cmd := newUpdateApplyCmd(&addr)
+	flag := cmd.Flags().ShorthandLookup("y")
+	if flag == nil || flag.Name != "yes" {
+		t.Fatalf("update apply -y shorthand = %+v, want yes", flag)
+	}
+	if flag.Usage != "skip the confirmation prompt" {
+		t.Fatalf("update apply --yes usage = %q, want %q", flag.Usage, "skip the confirmation prompt")
+	}
+	cmd.SetArgs([]string{"-y", "--install-dir", t.TempDir()})
+	cmd.SilenceErrors = true
+	cmd.SilenceUsage = true
+	err := cmd.Execute()
+	if err != nil && strings.Contains(err.Error(), "unknown shorthand flag") {
+		t.Fatalf("update apply -y rejected shorthand: %v", err)
+	}
+}
