@@ -116,13 +116,14 @@ func (s *Server) storeCredential(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, nil, fmt.Errorf("credential %s already exists — pass overwrite=true only if the user asked you to replace it", cred.Name))
 			return
 		}
-		// Rotating a value does not change what the credential is for or which
-		// goal asked for it, so carry that metadata across unless the caller
-		// deliberately supplied a new purpose.
+		// Rotating a value does not change what the credential is for, which
+		// goal asked for it, or when it was added, so carry that metadata
+		// across unless the caller deliberately supplied a new purpose.
 		if cred.Purpose == "" {
 			cred.Purpose = c.Purpose
 		}
 		cred.GoalID = c.GoalID
+		cred.CreatedAt = c.CreatedAt
 		break
 	}
 	if err := s.core.StoreCredential(r.Context(), cred); err != nil {
