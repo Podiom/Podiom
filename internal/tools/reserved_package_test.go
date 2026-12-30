@@ -26,6 +26,9 @@ func TestValidateRejectsReservedPackageName(t *testing.T) {
 		{"cargo package cargo", Spec{Tool: "mycargo", Installer: InstallerCargo, Package: "cargo"}, "cargo"},
 		{"go module path ending in node", Spec{Tool: "safe", Installer: InstallerGo, Package: "example.com/x/node"}, "node"},
 		{"go module path with version", Spec{Tool: "safe", Installer: InstallerGo, Package: "example.com/x/git@v1.2.3"}, "git"},
+		{"go module path with /v2", Spec{Tool: "safe", Installer: InstallerGo, Package: "example.com/x/node/v2"}, "node"},
+		{"go module path with /v3 and trailing slash", Spec{Tool: "safe", Installer: InstallerGo, Package: "example.com/x/git/v3/"}, "git"},
+		{"go module path with /v10 and version", Spec{Tool: "safe", Installer: InstallerGo, Package: "example.com/x/npm/v10@latest"}, "npm"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			err := tc.spec.Validate()
@@ -49,6 +52,20 @@ func TestValidateAllowsOrdinaryPackages(t *testing.T) {
 		{Tool: "npm-check", Installer: InstallerNPM, Package: "npm-check-updates"},
 		{Tool: "ruff", Installer: InstallerUV, Package: "ruff", Version: "0.5.0"},
 		{Tool: "gopls", Installer: InstallerGo, Package: "golang.org/x/tools/gopls@latest"},
+		// A major-version element is skipped, not the whole path judged reserved.
+		{Tool: "gh", Installer: InstallerGo, Package: "github.com/cli/cli/v2"},
+		{Tool: "rg", Installer: InstallerGo, Package: "example.com/x/ripgrep/v10@latest"},
+		// v0, v1 and v05 are not version elements: they name the binary.
+		{Tool: "v0", Installer: InstallerGo, Package: "example.com/x/node/v0"},
+		{Tool: "v1", Installer: InstallerGo, Package: "example.com/x/node/v1"},
+		{Tool: "v05", Installer: InstallerGo, Package: "example.com/x/node/v05"},
+		{Tool: "v2x", Installer: InstallerGo, Package: "example.com/x/node/v2x"},
+		// A path that is only a version element has nothing before it.
+		{Tool: "v2", Installer: InstallerGo, Package: "v2"},
+		// gopkg.in's ".v2" is part of the last element, so go install writes "node.v2".
+		{Tool: "safe", Installer: InstallerGo, Package: "gopkg.in/x/node.v2"},
+		// Only the last element or the one before a version element counts.
+		{Tool: "tool", Installer: InstallerGo, Package: "github.com/go/tool"},
 	} {
 		if err := spec.Validate(); err != nil {
 			t.Errorf("Validate(%q/%q) = %v, want nil", spec.Installer, spec.Package, err)
