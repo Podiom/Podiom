@@ -970,7 +970,7 @@ func (s *Server) handleUserInputDecision(w http.ResponseWriter, r *http.Request)
 	}
 	// Live session questions do not reach the goal timeline either, so the
 	// notification about this one is settled here.
-	s.resolveNotificationsFor(r, notify.ResourceSessionQuestion, id)
+	s.resolveNotificationsFor(r.Context(), notify.ResourceSessionQuestion, id)
 	writeJSON(w, map[string]string{"status": "ok"}, nil)
 }
 
@@ -1066,7 +1066,7 @@ func (s *Server) handlePermissionDecision(w http.ResponseWriter, r *http.Request
 	// A permission request never reaches the goal timeline, so the notification
 	// about it is settled here — otherwise deciding in the dashboard would leave a
 	// phone still showing Allow and Deny.
-	s.resolveNotificationsFor(r, notify.ResourcePermissionRequest, id)
+	s.resolveNotificationsFor(r.Context(), notify.ResourcePermissionRequest, id)
 	writeJSON(w, map[string]string{"status": "ok"}, nil)
 }
 

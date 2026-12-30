@@ -267,6 +267,60 @@ func TestSessionQuestionNotificationUsesRequestID(t *testing.T) {
 	}
 }
 
+func TestWebSocketDecisionsResolveMatchingNotifications(t *testing.T) {
+	srv, db, _ := newNotifyTestServer(t)
+	ctx := context.Background()
+
+	// Reuse the ID so resolving one kind must leave the other alone.
+	const id = "request-1"
+	permission := seedNotification(t, db, store.Notification{
+		Type:         notify.TypeSessionPermissionRequired,
+		ResourceKind: string(notify.ResourcePermissionRequest), ResourceID: id,
+	})
+	question := seedNotification(t, db, store.Notification{
+		Type:         notify.TypeSessionQuestion,
+		ResourceKind: string(notify.ResourceSessionQuestion), ResourceID: id,
+	})
+	checkResolved := func(n store.Notification, want bool) {
+		t.Helper()
+		fresh, err := db.GetNotification(ctx, n.ID)
+		if err != nil {
+			t.Fatalf("get notification: %v", err)
+		}
+		if (fresh.ResolvedAt != "") != want {
+			t.Errorf("%s ResolvedAt = %q, want resolved = %t", n.Type, fresh.ResolvedAt, want)
+		}
+	}
+
+	deny := ClientMessage{
+		Type: "permission_decision", RequestID: id,
+		Decision: &adapter.PermissionDecision{Behavior: "deny"},
+	}
+	reply := ClientMessage{
+		Type: "user_input_decision", RequestID: id,
+		Input: &adapter.UserInputDecision{Answers: map[string][]string{"q": {"yes"}}},
+	}
+	for _, msg := range []ClientMessage{deny, reply} {
+		if err := srv.handleWSMessage(ctx, nil, msg); err == nil {
+			t.Errorf("%s accepted an unknown request", msg.Type)
+		}
+	}
+	checkResolved(permission, false)
+	checkResolved(question, false)
+
+	srv.broker.pending[id] = make(chan adapter.PermissionDecision, 1)
+	srv.input.pending[id] = make(chan adapter.UserInputDecision, 1)
+	if err := srv.handleWSMessage(ctx, nil, deny); err != nil {
+		t.Fatalf("deny permission: %v", err)
+	}
+	checkResolved(permission, true)
+	checkResolved(question, false)
+	if err := srv.handleWSMessage(ctx, nil, reply); err != nil {
+		t.Fatalf("answer question: %v", err)
+	}
+	checkResolved(question, true)
+}
+
 // waitForCount polls until a notification type reaches the expected count. The
 // engine's worker is asynchronous, so tests wait on the effect.
 func waitForCount(t *testing.T, db *store.Store, notifType string, want int) {
