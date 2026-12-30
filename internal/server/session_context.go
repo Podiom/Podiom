@@ -105,7 +105,7 @@ func (s *Server) handleSessionContext(w http.ResponseWriter, r *http.Request) {
 		// The MCP call does not travel through the browser socket, so every open
 		// client needs the durable update pushed explicitly.
 		s.broadcastWS(ServerMessage{Type: "session", SessionID: session.ID, Session: &session})
-		s.broadcastWS(ServerMessage{Type: "context", SessionID: session.ID, Context: &ContextUsage{Used: 0, Max: session.ContextLimit}})
+		s.broadcastWS(ServerMessage{Type: "context", SessionID: session.ID, Context: &ContextUsage{Used: session.ContextTokens, Max: session.ContextLimit}})
 		writeJSON(w, map[string]any{
 			"session": session,
 			"message": "Project updated. The current turn remains in its existing workspace; the new project context applies from the next turn.",

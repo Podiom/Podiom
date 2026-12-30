@@ -129,3 +129,75 @@ func TestSessionContextPatchUpdatesProject(t *testing.T) {
 		t.Fatalf("missing project_id status = %d, want 400", rr.Code)
 	}
 }
+
+// A project PATCH must push the same context usage that a reload would show.
+func TestSessionContextPatchBroadcastsUsage(t *testing.T) {
+	ctx := t.Context()
+	_, srv, cleanup := newAgentAPITestServer(t)
+	defer cleanup()
+	if _, err := srv.core.CreateAgent(ctx, core.CreateAgentRequest{Name: "atlas", Provider: config.ProviderClaude}); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"demo", "other"} {
+		if _, err := srv.core.CreateProject(ctx, projects.Project{ID: id, Name: id}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ts := httptest.NewServer(srv.httpSrv.Handler)
+	defer ts.Close()
+	conn := dialWSTest(t, "ws"+strings.TrimPrefix(ts.URL, "http")+"/api/ws")
+	defer conn.CloseNow()
+	readWSTestUntil(t, conn, "hello", func(m ServerMessage) bool { return m.Type == "hello" })
+
+	for _, tc := range []struct {
+		name, projectID, wantProject string
+		want                         ContextUsage
+	}{
+		{"same project", "demo", "demo", ContextUsage{Used: 120000, Max: 200000}},
+		{"clear override", "", "demo", ContextUsage{Used: 120000, Max: 200000}},
+		{"different project", "other", "other", ContextUsage{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			session, err := srv.core.CreateSession(ctx, core.CreateSessionRequest{AgentName: "atlas", Origin: store.OriginSchedule, ProjectID: "demo"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.projectID == "" {
+				if _, err := srv.core.UpdateSessionProject(ctx, session.ID, "demo"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			db := srv.core.Store()
+			if err := db.UpdateSessionContext(ctx, session.ID, 120000, 200000); err != nil {
+				t.Fatal(err)
+			}
+			req, err := http.NewRequestWithContext(ctx, http.MethodPatch, ts.URL+"/api/session-context/"+session.ID, strings.NewReader(`{"project_id":"`+tc.projectID+`"}`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			req.Header.Set("Content-Type", "application/json")
+			resp, err := ts.Client().Do(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer resp.Body.Close()
+			if resp.StatusCode != http.StatusOK {
+				t.Fatalf("PATCH: %s", resp.Status)
+			}
+			msg := readWSTestUntil(t, conn, "context", func(m ServerMessage) bool { return m.Type == "context" && m.SessionID == session.ID })
+			if msg.Context == nil || *msg.Context != tc.want {
+				t.Errorf("broadcast context = %+v, want %+v", msg.Context, tc.want)
+			}
+			got, err := db.GetSession(ctx, session.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.ProjectID != tc.wantProject || got.ProjectOverridden != (tc.projectID != "") {
+				t.Errorf("project = %q, overridden = %t", got.ProjectID, got.ProjectOverridden)
+			}
+			if got.ContextTokens != tc.want.Used || got.ContextLimit != tc.want.Max {
+				t.Errorf("stored context = %d/%d, want %+v", got.ContextTokens, got.ContextLimit, tc.want)
+			}
+		})
+	}
+}
