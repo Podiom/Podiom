@@ -323,7 +323,7 @@ type AgentDeleteResult struct {
 // DeleteAgent deletes an agent after server-side name confirmation.
 func (c *Client) DeleteAgent(ctx context.Context, name, confirmation string) (AgentDeleteResult, error) {
 	var result AgentDeleteResult
-	if err := c.deleteJSON(ctx, "/api/agents/"+urlPathEscape(name), map[string]string{"confirmation": confirmation}, &result); err != nil {
+	if err := c.deleteLongJSON(ctx, "/api/agents/"+urlPathEscape(name), map[string]string{"confirmation": confirmation}, &result); err != nil {
 		return result, err
 	}
 	return result, nil
@@ -781,13 +781,23 @@ func (c *Client) putJSON(ctx context.Context, path string, in any, out any) erro
 }
 
 func (c *Client) deleteJSON(ctx context.Context, path string, in any, out any) error {
+	return c.deleteWithClient(ctx, c.http, path, in, out)
+}
+
+// deleteLongJSON is for endpoints whose server-side work can outlast the 5s
+// client; the caller's context is the only bound.
+func (c *Client) deleteLongJSON(ctx context.Context, path string, in any, out any) error {
+	return c.deleteWithClient(ctx, c.bespokeClient(0), path, in, out)
+}
+
+func (c *Client) deleteWithClient(ctx context.Context, hc *http.Client, path string, in any, out any) error {
 	raw, _ := json.Marshal(in)
 	req, err := http.NewRequestWithContext(ctx, http.MethodDelete, c.baseURL+path, bytes.NewReader(raw))
 	if err != nil {
 		return err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	resp, err := c.http.Do(req)
+	resp, err := hc.Do(req)
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrDaemonUnreachable, err)
 	}
