@@ -319,6 +319,15 @@ func (c *Core) ListProfileDetails() []config.Profile {
 	return out
 }
 
+// lookupProfile reads one configured profile under the read lock, so callers
+// cannot race SetProfiles.
+func (c *Core) lookupProfile(name string) (config.Profile, bool) {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	p, ok := c.profiles[name]
+	return p, ok
+}
+
 // SetProfiles replaces the configured profile map. Persisting to config.yaml is
 // the caller's responsibility.
 func (c *Core) SetProfiles(profiles []config.Profile) {

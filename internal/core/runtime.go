@@ -78,7 +78,7 @@ func (c *Core) switchSessionTarget(ctx context.Context, sess store.Session, prov
 		return store.Session{}, fmt.Errorf("unknown provider %q", provider)
 	}
 	if profile != "" {
-		got, ok := c.profiles[profile]
+		got, ok := c.lookupProfile(profile)
 		if !ok {
 			return store.Session{}, fmt.Errorf("unknown profile %q", profile)
 		}
@@ -245,7 +245,7 @@ func (c *Core) resolveFallbackTarget(agent store.Agent, entry string) (config.Pr
 	if config.KnownProvider(config.Provider(entry)) {
 		return config.Provider(entry), "", nil
 	}
-	profile, ok := c.profiles[entry]
+	profile, ok := c.lookupProfile(entry)
 	if !ok {
 		return "", "", fmt.Errorf("unknown fallback profile %q", entry)
 	}
