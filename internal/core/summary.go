@@ -201,7 +201,7 @@ type oneShotOptions struct {
 func (c *Core) oneShotCompletionWithOptions(ctx context.Context, agent store.Agent, prompt string, opts oneShotOptions) string {
 	var relay adapter.PermissionRelay
 	if opts.Unattended {
-		relay = NewAllowListRelay(opts.AllowedTools)
+		relay = NewAllowListRelay(opts.AllowedTools, c.log)
 	}
 	events, err := c.adapter.SendTurn(ctx, adapter.TurnRequest{
 		SessionID: "oneshot-" + agent.Name,
