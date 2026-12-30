@@ -222,6 +222,22 @@ func TestTrackerIngestPassive(t *testing.T) {
 	}
 }
 
+func TestTrackerIngestPassivePreservesMissingWindows(t *testing.T) {
+	tr := New(Options{Profiles: func() []config.Profile { return nil }})
+	prev := []Window{{Key: WindowPrimary, UsedPercent: 10}, {Key: WindowSecondary, UsedPercent: 42}}
+	tr.cache["codex"] = Snapshot{Windows: prev}
+	tr.IngestPassive("codex", config.ProviderCodex, adapter.RateStatus{
+		Windows: []adapter.RateWindow{{Key: WindowPrimary, UsedPercent: 25}, {Key: "extra", UsedPercent: 5}},
+	})
+	got := tr.cache["codex"].Windows
+	if len(got) != 3 || got[0].UsedPercent != 25 || got[1].Key != WindowSecondary || got[1].UsedPercent != 42 || got[2].Key != "extra" {
+		t.Fatalf("unexpected merged windows: %+v", got)
+	}
+	if prev[0].UsedPercent != 10 {
+		t.Fatal("passive update mutated the earlier snapshot")
+	}
+}
+
 func TestTrackerIngestPassiveClearsFetchError(t *testing.T) {
 	tr := New(Options{Profiles: func() []config.Profile { return nil }})
 	tr.cache["codex"] = Snapshot{

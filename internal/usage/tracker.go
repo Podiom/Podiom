@@ -626,7 +626,7 @@ func (t *Tracker) IngestPassive(profile string, provider config.Provider, rs ada
 	snap.Status = StatusOK
 	snap.Error = ""
 	snap.Source = SourcePassive
-	snap.Windows = windows
+	snap.Windows = mergePassiveWindows(prev.Windows, windows)
 	snap.FetchedAt = time.Now()
 	snap.Stale = false
 	snap.WindowsFetchedAt = snap.FetchedAt
@@ -635,6 +635,28 @@ func (t *Tracker) IngestPassive(profile string, provider config.Provider, rs ada
 	t.auditThreshold(profile, snap)
 	t.log.Debug("usage passive update", "event", "usage", "stage", "ingest_passive",
 		"profile", profile, "windows", len(windows), "max_used_percent", snap.MaxUsedPercent())
+}
+
+// Passive events can update a single window. Keep the cached order without
+// mutating the backing array of a previously returned snapshot.
+func mergePassiveWindows(prev, next []Window) []Window {
+	if len(prev) == 0 {
+		return next
+	}
+	out := append([]Window(nil), prev...)
+	positions := make(map[string]int, len(prev))
+	for i, w := range prev {
+		positions[w.Key] = i
+	}
+	for _, w := range next {
+		if i, ok := positions[w.Key]; ok {
+			out[i] = w
+		} else {
+			positions[w.Key] = len(out)
+			out = append(out, w)
+		}
+	}
+	return out
 }
 
 // passiveWindows converts an adapter.RateStatus into usage windows. It prefers
