@@ -171,6 +171,31 @@ func countNotifications(t *testing.T, db *store.Store) int {
 	return n
 }
 
+func TestUnresolvedNotificationsIncludeAgentQuestions(t *testing.T) {
+	e, db, _ := newTestEngine(t)
+	e.Publish(Event{Type: TypeScheduleQuestion, Resource: ResourceAgentQuestion, ResourceID: "schedule-q"})
+	e.Publish(Event{Type: TypeGoalQuestion, Resource: ResourceAgentQuestion, ResourceID: "goal-q"})
+	e.Publish(Event{Type: TypeSessionQuestion, Resource: ResourceSessionQuestion, ResourceID: "session-q"})
+	waitFor(t, "all three questions to be stored", func() bool { return countNotifications(t, db) == 3 })
+
+	rows, err := db.ListNotifications(context.Background(), store.NotificationFilter{UnresolvedOnly: true})
+	if err != nil {
+		t.Fatalf("list unresolved notifications: %v", err)
+	}
+	listed := map[string]bool{}
+	for _, row := range rows {
+		listed[row.Type] = true
+	}
+	for _, typ := range []string{TypeScheduleQuestion, TypeGoalQuestion} {
+		if !listed[typ] {
+			t.Errorf("unresolved notifications missing %s", typ)
+		}
+	}
+	if listed[TypeSessionQuestion] {
+		t.Errorf("unresolved notifications unexpectedly include %s", TypeSessionQuestion)
+	}
+}
+
 func TestEnginePersistsAndBroadcastsNotification(t *testing.T) {
 	ch := &fakeChannel{name: "webpush"}
 	e, db, rec := newTestEngine(t, ch)
