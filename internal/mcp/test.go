@@ -434,6 +434,8 @@ func readHTTPRPC(resp *http.Response) (rpcMessage, error) {
 
 func readSSE(r io.Reader) (rpcMessage, error) {
 	scanner := bufio.NewScanner(r)
+	buf := make([]byte, 0, 64*1024)
+	scanner.Buffer(buf, 2*1024*1024)
 	var data strings.Builder
 	for scanner.Scan() {
 		line := scanner.Text()

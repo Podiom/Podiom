@@ -166,6 +166,62 @@ func TestMCPTestHTTPSSESuccess(t *testing.T) {
 	}
 }
 
+func TestMCPTestHTTPSSELargeToolList(t *testing.T) {
+	const toolTotal = 400
+	tools := make([]map[string]string, 0, toolTotal)
+	for i := 0; i < toolTotal; i++ {
+		tools = append(tools, map[string]string{
+			"name":        fmt.Sprintf("tool-%d", i),
+			"description": strings.Repeat("description ", 18),
+		})
+	}
+	payload, err := json.Marshal(map[string]any{"tools": tools})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(payload) <= bufio.MaxScanTokenSize {
+		t.Fatalf("tool-list payload has %d bytes, must exceed %d", len(payload), bufio.MaxScanTokenSize)
+	}
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req rpcMessage
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			t.Errorf("decode: %v", err)
+			return
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		var result json.RawMessage
+		switch req.Method {
+		case "initialize":
+			result = mustRaw(`{"protocolVersion":"2024-11-05"}`)
+		case "initialized":
+			w.WriteHeader(http.StatusAccepted)
+			return
+		case "tools/list":
+			result = payload
+		default:
+			t.Errorf("unexpected method %q", req.Method)
+			return
+		}
+		_, _ = fmt.Fprintf(w, "event: message\ndata: {\"jsonrpc\":\"2.0\",\"id\":%v,\"result\":%s}\n\n", req.ID, result)
+	}))
+	defer srv.Close()
+	result := TestServerWithTimeout(t.Context(), Server{Name: "http-sse-large", Transport: TransportHTTP, URL: srv.URL}, 2*time.Second)
+	if !result.OK {
+		t.Fatalf("result failed: %+v", result)
+	}
+	if result.ToolCount != toolTotal {
+		t.Fatalf("tool count = %d, want %d", result.ToolCount, toolTotal)
+	}
+}
+
+func TestReadSSERejectsOversizedLine(t *testing.T) {
+	line := `data: {"jsonrpc":"2.0","id":1,"result":{"description":"` + strings.Repeat("x", 2*1024*1024) + `"}}` + "\n\n"
+	if _, err := readSSE(strings.NewReader(line)); err == nil {
+		t.Fatal("expected an error for SSE line exceeding the scan limit")
+	}
+}
+
 func TestMCPTestRedactsSensitiveValues(t *testing.T) {
 	input := `command http://192.168.1.7:9583/private_UsTMdZbcapvngA6IPGcnGw?token=SUPERSECRET Authorization=Bearer abc secret=xyz`
 	got := RedactSensitive(input)
