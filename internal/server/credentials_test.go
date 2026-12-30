@@ -164,6 +164,7 @@ func TestStoreCredentialOverwriteGuard(t *testing.T) {
 
 	if err := srv.core.StoreCredential(context.Background(), creds.Credential{
 		Name: "GITHUB_TOKEN", Value: "original", Purpose: "gh API", GoalID: "g1",
+		CreatedAt: "2024-01-02T03:04:05Z",
 	}); err != nil {
 		t.Fatalf("seed: %v", err)
 	}
@@ -194,6 +195,17 @@ func TestStoreCredentialOverwriteGuard(t *testing.T) {
 	}
 	if stored[0].Purpose != "gh API" || stored[0].GoalID != "g1" {
 		t.Fatalf("rotation dropped the original metadata: %+v", stored[0])
+	}
+	if stored[0].CreatedAt != "2024-01-02T03:04:05Z" {
+		t.Fatalf("rotation restamped created_at: %+v", stored[0])
+	}
+	// The UI renders the response body, so it must carry the original date too.
+	var view credentialView
+	if err := json.NewDecoder(rr.Body).Decode(&view); err != nil {
+		t.Fatalf("decode rotation response: %v", err)
+	}
+	if view.CreatedAt != "2024-01-02T03:04:05Z" || view.Purpose != "gh API" || view.GoalID != "g1" {
+		t.Fatalf("rotation response dropped the original metadata: %+v", view)
 	}
 }
 
