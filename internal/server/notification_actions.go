@@ -171,6 +171,8 @@ func (s *Server) performNotificationAction(r *http.Request, row store.Notificati
 		if err != nil {
 			return "", err
 		}
+		// A completed goal no longer drives the schedules created by its plan.
+		s.deleteGoalSchedules(ctx, goal.ID)
 		s.broadcastGoalPing(ctx, goal.ID)
 		return "", nil
 
