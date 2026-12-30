@@ -162,7 +162,7 @@ func (g *Git) BranchFor(kind, slug string) string {
 }
 
 // branchSlug reduces free text to something git accepts as a branch component.
-var branchUnsafe = regexp.MustCompile(`[^a-z0-9._-]+`)
+var branchUnsafe = regexp.MustCompile(`[^a-z0-9_-]+`)
 
 func branchSlug(raw string) string {
 	slug := branchUnsafe.ReplaceAllString(strings.ToLower(strings.TrimSpace(raw)), "-")

@@ -1,6 +1,9 @@
 package projects
 
-import "testing"
+import (
+	"os/exec"
+	"testing"
+)
 
 func TestGitBranchForAppliesThePolicy(t *testing.T) {
 	direct := &Git{Enabled: true, Branching: BranchingDirect, DefaultBranch: "main"}
@@ -102,5 +105,29 @@ func TestGitBlockSurvivesTheLedgerRoundTrip(t *testing.T) {
 	}
 	if legacy.Git != nil {
 		t.Fatalf("project without a git block should read back undeclared, got %#v", legacy.Git)
+	}
+}
+
+func TestBranchForAcceptsDottedTaskDescriptions(t *testing.T) {
+	git, err := exec.LookPath("git")
+	if err != nil {
+		t.Skip("git not installed")
+	}
+	policy := &Git{Enabled: true, Branching: BranchingPerTask, DefaultBranch: "main"}
+	for _, tc := range []struct{ slug, want string }{
+		{"handle timeouts... properly", "feature/handle-timeouts-properly"},
+		{"upgrade from 1.0..2.0", "feature/upgrade-from-1-0-2-0"},
+		{"foo.lock", "feature/foo-lock"},
+		{"add search", "feature/add-search"},
+	} {
+		t.Run(tc.slug, func(t *testing.T) {
+			branch := policy.BranchFor("feature", tc.slug)
+			if out, err := exec.Command(git, "check-ref-format", "--branch", branch).CombinedOutput(); err != nil {
+				t.Errorf("Git rejected %q: %v: %s", branch, err, out)
+			}
+			if branch != tc.want {
+				t.Errorf("BranchFor(%q) = %q, want %q", tc.slug, branch, tc.want)
+			}
+		})
 	}
 }
