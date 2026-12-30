@@ -257,6 +257,13 @@ func joinSkillPath(skillPath, rel string) string {
 	if joined == "." || joined == ".." || strings.HasPrefix(joined, "../") {
 		return ""
 	}
+	// Staying inside the repo is not enough: rel is attacker-controlled and a
+	// "../" that only climbs as far as a sibling skill still clears the check
+	// above. Keep it under the skill's own subtree, the same way reRoot does
+	// for archive entries.
+	if sub != "" && joined != sub && !strings.HasPrefix(joined, sub+"/") {
+		return ""
+	}
 	return joined
 }
 
