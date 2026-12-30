@@ -630,19 +630,36 @@ func TestStreamTurnMarksGoalRunFailedWhenSetGoalRunTurnFails(t *testing.T) {
 		t.Fatalf("create trigger: %v", err)
 	}
 
+	beforeRuns, err := c.store.ListGoalRuns(ctx, goal.ID, 0)
+	if err != nil {
+		t.Fatalf("list goal runs before follow-up: %v", err)
+	}
+	if len(beforeRuns) == 0 {
+		t.Fatal("expected a planning goal run before follow-up")
+	}
+	beforeIDs := make(map[string]struct{}, len(beforeRuns))
+	for _, run := range beforeRuns {
+		beforeIDs[run.ID] = struct{}{}
+	}
+
 	if _, err := c.StreamTurn(ctx, sess.ID, "follow up", TurnOptions{}); err == nil {
 		t.Fatal("expected StreamTurn to fail when SetGoalRunTurn aborts")
 	}
 
-	runs, err := c.store.ListGoalRuns(ctx, goal.ID, 10)
+	runs, err := c.store.ListGoalRuns(ctx, goal.ID, 0)
 	if err != nil {
-		t.Fatalf("list goal runs: %v", err)
+		t.Fatalf("list goal runs after follow-up: %v", err)
 	}
-	if len(runs) < 2 {
-		t.Fatalf("got %d goal runs, want at least 2 (planning + failed follow-up)", len(runs))
+	var newRuns []store.GoalRun
+	for _, run := range runs {
+		if _, exists := beforeIDs[run.ID]; !exists {
+			newRuns = append(newRuns, run)
+		}
 	}
-	latest := runs[0]
-	if latest.Status != store.GoalRunFailed {
-		t.Fatalf("latest goal run %s status = %q, want %q", latest.ID, latest.Status, store.GoalRunFailed)
+	if len(newRuns) != 1 {
+		t.Fatalf("got %d new goal runs, want exactly 1", len(newRuns))
+	}
+	if run := newRuns[0]; run.Status != store.GoalRunFailed {
+		t.Fatalf("new goal run %s status = %q, want %q", run.ID, run.Status, store.GoalRunFailed)
 	}
 }
