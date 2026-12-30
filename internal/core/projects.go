@@ -406,6 +406,15 @@ func (c *Core) UpdateTask(ctx context.Context, task store.Task) (store.Task, err
 			return store.Task{}, err
 		}
 	}
+	// Mirror CreateTask's goal check, but only when the goal actually changes:
+	// an unchanged GoalID was already vouched for, and re-validating it would
+	// block unrelated edits if the goal has since been deleted. Unlike
+	// CreateTask, no project is inherited here — the task keeps its own.
+	if task.GoalID != "" && task.GoalID != existing.GoalID {
+		if _, err := c.store.GetGoal(ctx, task.GoalID); err != nil {
+			return store.Task{}, fmt.Errorf("goal %q: %w", task.GoalID, err)
+		}
+	}
 	if task.AssignedAgent != "" && (task.AssignedAgent != existing.AssignedAgent || taskRunTargetChanged(existing, task)) {
 		if _, err := c.store.GetAgent(ctx, task.AssignedAgent); err != nil {
 			return store.Task{}, fmt.Errorf("assigned agent %q: %w", task.AssignedAgent, err)
