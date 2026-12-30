@@ -127,11 +127,11 @@ func fallbackName(history []store.Message) namingPayload {
 		switch msg.Role {
 		case store.RoleUser:
 			if user == "" {
-				user = msg.Content
+				user = messageTranscriptContent(msg)
 			}
 		case store.RoleAssistant:
 			if assistant == "" {
-				assistant = msg.Content
+				assistant = messageTranscriptContent(msg)
 			}
 		}
 	}
