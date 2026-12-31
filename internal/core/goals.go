@@ -722,6 +722,31 @@ func (c *Core) RecordGoalProgress(ctx context.Context, req RecordGoalProgressReq
 	if strings.TrimSpace(req.Body) == "" && len(req.MetricUpdates) == 0 {
 		return nil, fmt.Errorf("a progress entry needs a body or metric updates")
 	}
+	var metrics []store.GoalMetric
+	type delta struct {
+		Name string  `json:"name"`
+		From float64 `json:"from"`
+		To   float64 `json:"to"`
+	}
+	var deltas []delta
+	if len(req.MetricUpdates) > 0 {
+		metrics = append([]store.GoalMetric(nil), goal.Metrics...)
+		for _, upd := range req.MetricUpdates {
+			found := false
+			for i := range metrics {
+				if metrics[i].Name == upd.Name {
+					deltas = append(deltas, delta{Name: upd.Name, From: metrics[i].Current, To: upd.Current})
+					metrics[i].Current = upd.Current
+					found = true
+					break
+				}
+			}
+			if !found {
+				return nil, fmt.Errorf("goal has no metric named %q", upd.Name)
+			}
+		}
+	}
+
 	runID := c.goalRunForAgentEvent(ctx, goal.ID, req.SessionID)
 	nextStep := strings.TrimSpace(req.NextStep)
 	nextStepWhy := strings.TrimSpace(req.NextStepWhy)
@@ -753,28 +778,7 @@ func (c *Core) RecordGoalProgress(ctx context.Context, req RecordGoalProgressReq
 		}
 	}
 
-	if len(req.MetricUpdates) > 0 {
-		metrics := append([]store.GoalMetric(nil), goal.Metrics...)
-		type delta struct {
-			Name string  `json:"name"`
-			From float64 `json:"from"`
-			To   float64 `json:"to"`
-		}
-		var deltas []delta
-		for _, upd := range req.MetricUpdates {
-			found := false
-			for i := range metrics {
-				if metrics[i].Name == upd.Name {
-					deltas = append(deltas, delta{Name: upd.Name, From: metrics[i].Current, To: upd.Current})
-					metrics[i].Current = upd.Current
-					found = true
-					break
-				}
-			}
-			if !found {
-				return nil, fmt.Errorf("goal has no metric named %q", upd.Name)
-			}
-		}
+	if len(deltas) > 0 {
 		payload, _ := json.Marshal(map[string]any{"updates": deltas})
 		ev, err := c.appendGoalEventWithMetrics(ctx, store.GoalEvent{
 			GoalID:    goal.ID,
