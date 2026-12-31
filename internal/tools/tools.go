@@ -237,6 +237,9 @@ func reservedPackageBase(s Spec) string {
 		}
 	case InstallerUV:
 		pkg = uvPackageName(pkg)
+	case InstallerCargo:
+		// `cargo install name@version` installs a binary named by the crate.
+		pkg, _, _ = strings.Cut(pkg, "@")
 	case InstallerGo:
 		// A module path installs the binary named by its last segment, or by the
 		// one before it when the last is a major version (golang/go#24667).
