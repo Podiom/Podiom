@@ -246,6 +246,9 @@ func reservedPackageBase(s Spec) string {
 			pkg = dir
 		}
 		pkg = path.Base(pkg)
+	case InstallerCargo:
+		// `cargo install name@version` installs the same crate as `name`.
+		pkg, _, _ = strings.Cut(pkg, "@")
 	}
 	if reservedTools[strings.ToLower(pkg)] {
 		return pkg
