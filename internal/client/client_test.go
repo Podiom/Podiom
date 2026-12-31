@@ -186,6 +186,37 @@ func TestApplyUpdateWaitsForDaemon(t *testing.T) {
 	}
 }
 
+func TestDeleteAgentWaitsForDaemon(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodDelete || r.URL.Path != "/api/agents/jared" {
+			t.Errorf("unexpected request: %s %s", r.Method, r.URL.Path)
+		}
+		var req map[string]string
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req["confirmation"] != "jared" {
+			t.Errorf("unexpected delete request: %v, err %v", req, err)
+		}
+		select {
+		case <-time.After(200 * time.Millisecond):
+			_, _ = w.Write([]byte(`{"archive_path":"/a","archived_sessions":42}`))
+		case <-r.Context().Done():
+		}
+	}))
+	defer srv.Close()
+
+	c := New(strings.TrimPrefix(srv.URL, "http://"))
+	// Shrink the shared client's 5s bound so the test need not outlast it.
+	c.http.Timeout = 50 * time.Millisecond
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	result, err := c.DeleteAgent(ctx, "jared", "jared")
+	if err != nil {
+		t.Fatalf("DeleteAgent: %v", err)
+	}
+	if result.ArchivedSessions != 42 {
+		t.Fatalf("unexpected result: %+v", result)
+	}
+}
+
 func TestApplyUpdateHonorsCallerDeadline(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Read the complete request so net/http observes the cancellation.
