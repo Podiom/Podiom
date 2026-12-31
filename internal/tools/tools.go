@@ -238,14 +238,28 @@ func reservedPackageBase(s Spec) string {
 	case InstallerUV:
 		pkg = uvPackageName(pkg)
 	case InstallerGo:
-		// A module path installs the binary named by its last segment.
+		// A module path installs the binary named by its last segment, or by the
+		// one before it when the last is a major version (golang/go#24667).
 		pkg, _, _ = strings.Cut(pkg, "@")
-		pkg = path.Base(strings.TrimSuffix(pkg, "/"))
+		pkg = strings.TrimSuffix(pkg, "/")
+		if dir := path.Dir(pkg); dir != "." && isVersionElement(path.Base(pkg)) {
+			pkg = dir
+		}
+		pkg = path.Base(pkg)
 	}
 	if reservedTools[strings.ToLower(pkg)] {
 		return pkg
 	}
 	return ""
+}
+
+// isVersionElement reports whether s is a major-version path element (v2, v3,
+// v10, but not v0, v1 or v05), as cmd/go defines it.
+func isVersionElement(s string) bool {
+	if len(s) < 2 || s[0] != 'v' || s[1] == '0' || s == "v1" {
+		return false
+	}
+	return strings.Trim(s[1:], "0123456789") == ""
 }
 
 // Command returns the argv and extra environment for an install. The same
