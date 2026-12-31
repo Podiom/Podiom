@@ -209,6 +209,33 @@ func TestRemoveAgentNoOpsWhenAgentOrAgentsSectionAbsent(t *testing.T) {
 	}
 }
 
+func TestUpsertProfilePreservesEntryComments(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	const raw = `profiles:
+  # Work account
+  - name: work
+    provider: claude
+    config_dir: /old/work
+  # Personal account
+  - name: personal
+    provider: claude
+    config_dir: /example/personal
+`
+	if err := os.WriteFile(path, []byte(raw), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := UpsertProfile(path, Profile{Name: "work", Provider: ProviderClaude, ConfigDir: "/new/work"}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := strings.Replace(raw, "/old/work", "/new/work", 1); string(got) != want {
+		t.Fatalf("expected only the work directory to change, got:\n%s", got)
+	}
+}
+
 func TestUpsertAndRemoveProfileKeepConfigValid(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.yaml")
 	raw := `global:
