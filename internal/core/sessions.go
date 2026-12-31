@@ -641,11 +641,12 @@ func (c *Core) StreamTurn(ctx context.Context, sessionID, userMessage string, op
 		return nil, err
 	}
 	if goalRun.ID != "" {
-		goalRun, err = c.store.SetGoalRunTurn(ctx, goalRun.ID, userMessages[0].ID)
+		updatedRun, err := c.store.SetGoalRunTurn(ctx, goalRun.ID, userMessages[0].ID)
 		if err != nil {
 			_, _ = c.finishGoalRun(context.WithoutCancel(ctx), goalRun.ID, store.GoalRunFailed, err.Error())
 			return nil, err
 		}
+		goalRun = updatedRun
 	}
 	streamOut := make(chan TurnEvent, 16)
 	go func() {

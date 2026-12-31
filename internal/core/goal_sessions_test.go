@@ -601,3 +601,65 @@ func TestGoalReviewPromptCarriesHeaderOnlyAnswer(t *testing.T) {
 		t.Error("review prompt included a secondary heading or an unlabeled answer")
 	}
 }
+
+func TestStreamTurnMarksGoalRunFailedWhenSetGoalRunTurnFails(t *testing.T) {
+	ctx := context.Background()
+	c, fake, cleanup := newScheduledTestCore(t)
+	defer cleanup()
+	fake.Responses = []string{"planned"}
+
+	if _, err := c.CreateAgent(ctx, CreateAgentRequest{Name: "lead", Provider: config.ProviderClaude}); err != nil {
+		t.Fatalf("create agent: %v", err)
+	}
+	goal, err := c.CreateGoal(ctx, store.Goal{Title: "Ship it", LeadAgent: "lead"})
+	if err != nil {
+		t.Fatalf("create goal: %v", err)
+	}
+	sess, err := c.StartGoalPlanning(ctx, goal.ID)
+	if err != nil {
+		t.Fatalf("start goal planning: %v", err)
+	}
+
+	if _, err := c.store.DB().ExecContext(ctx, `
+		CREATE TRIGGER fail_goal_run_turn_update
+		BEFORE UPDATE OF turn_message_id ON goal_runs
+		BEGIN
+			SELECT RAISE(ABORT, 'simulated turn_message_id failure');
+		END
+	`); err != nil {
+		t.Fatalf("create trigger: %v", err)
+	}
+
+	beforeRuns, err := c.store.ListGoalRuns(ctx, goal.ID, 0)
+	if err != nil {
+		t.Fatalf("list goal runs before follow-up: %v", err)
+	}
+	if len(beforeRuns) == 0 {
+		t.Fatal("expected a planning goal run before follow-up")
+	}
+	beforeIDs := make(map[string]struct{}, len(beforeRuns))
+	for _, run := range beforeRuns {
+		beforeIDs[run.ID] = struct{}{}
+	}
+
+	if _, err := c.StreamTurn(ctx, sess.ID, "follow up", TurnOptions{}); err == nil {
+		t.Fatal("expected StreamTurn to fail when SetGoalRunTurn aborts")
+	}
+
+	runs, err := c.store.ListGoalRuns(ctx, goal.ID, 0)
+	if err != nil {
+		t.Fatalf("list goal runs after follow-up: %v", err)
+	}
+	var newRuns []store.GoalRun
+	for _, run := range runs {
+		if _, exists := beforeIDs[run.ID]; !exists {
+			newRuns = append(newRuns, run)
+		}
+	}
+	if len(newRuns) != 1 {
+		t.Fatalf("got %d new goal runs, want exactly 1", len(newRuns))
+	}
+	if run := newRuns[0]; run.Status != store.GoalRunFailed {
+		t.Fatalf("new goal run %s status = %q, want %q", run.ID, run.Status, store.GoalRunFailed)
+	}
+}
