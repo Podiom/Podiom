@@ -273,7 +273,8 @@ type Info struct {
 // the engine records on the row so the Notification Center can style unresolved
 // asks differently without re-deriving actions for every row in the list.
 func (i Info) Actionable() bool {
-	return len(i.Actions) > 1
+	// Agent questions derive answer actions from their preset choices at runtime.
+	return i.Resource == ResourceAgentQuestion || len(i.Actions) > 1
 }
 
 // registry is the ordered list of every notification type Podiom produces.
