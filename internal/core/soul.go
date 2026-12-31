@@ -186,6 +186,10 @@ func CleanSoulMarkdown(raw string) string {
 		}
 		s = strings.TrimSpace(strings.Join(lines, "\n"))
 	}
+	// Drop chat preambles only after removing a surrounding code fence.
+	if idx := strings.Index(s, "# Identity"); idx > 0 {
+		s = s[idx:]
+	}
 	if !strings.HasPrefix(s, "# Identity") {
 		s = "# Identity\n\n" + s
 	}

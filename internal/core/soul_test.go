@@ -83,3 +83,21 @@ func TestCleanSoulMarkdownRemovesFenceAndRequiresIdentity(t *testing.T) {
 		t.Fatalf("missing identity heading: %q", got)
 	}
 }
+
+func TestCleanSoulMarkdownDropsPreamble(t *testing.T) {
+	const want = "# Identity\n\nName: juno\n\n## Purpose\n\n- help\n"
+	for _, tc := range []struct {
+		name string
+		raw  string
+	}{
+		{"chat preamble", "Sure! Here you go:\n\n" + want},
+		{"fenced document", "```markdown\n" + want + "```"},
+		{"heading-less document", "Name: juno\n\n## Purpose\n\n- help\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := CleanSoulMarkdown(tc.raw); got != want {
+				t.Fatalf("CleanSoulMarkdown() = %q, want %q", got, want)
+			}
+		})
+	}
+}
