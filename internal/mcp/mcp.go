@@ -739,8 +739,12 @@ func parseTOMLValue(v string) any {
 		if body == "" {
 			return []string{}
 		}
+		parts := splitCSV(body)
+		if n := len(parts); n > 0 && strings.TrimSpace(parts[n-1]) == "" {
+			parts = parts[:n-1]
+		}
 		var out []string
-		for _, part := range splitCSV(body) {
+		for _, part := range parts {
 			out = append(out, strings.Trim(unquoteTOML(strings.TrimSpace(part)), " "))
 		}
 		return out
