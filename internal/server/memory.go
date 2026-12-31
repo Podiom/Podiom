@@ -69,6 +69,11 @@ func (s *Server) handleAgentMemory(w http.ResponseWriter, r *http.Request, name 
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
+		// The agent must exist — writing would otherwise create its directory.
+		if _, err := s.core.GetAgent(r.Context(), name); err != nil {
+			writeJSON(w, nil, err)
+			return
+		}
 		if err := s.core.WriteAgentMemory(name, req.Memory); err != nil {
 			writeJSON(w, nil, err)
 			return
@@ -76,6 +81,10 @@ func (s *Server) handleAgentMemory(w http.ResponseWriter, r *http.Request, name 
 		info, err := s.memoryInfo(r, name)
 		writeJSON(w, info, err)
 	case http.MethodDelete:
+		if _, err := s.core.GetAgent(r.Context(), name); err != nil {
+			writeJSON(w, nil, err)
+			return
+		}
 		if err := s.core.ClearAgentMemory(name); err != nil {
 			writeJSON(w, nil, err)
 			return

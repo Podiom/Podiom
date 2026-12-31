@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"testing"
 
 	"github.com/Podiom/Podiom/internal/config"
@@ -61,6 +62,22 @@ func TestMemoryGetPutClearRoundTrip(t *testing.T) {
 	cleared, _ := srv.core.ReadAgentMemory("atlas")
 	if cleared != "" {
 		t.Fatalf("memory should be cleared, got %q", cleared)
+	}
+}
+
+func TestMemoryPutRejectsUnknownAgentWithoutWriting(t *testing.T) {
+	_, srv, cleanup := newAgentAPITestServer(t)
+	defer cleanup()
+
+	putReq := httptest.NewRequest(http.MethodPut, "/api/agents/ghost/memory",
+		bytes.NewBufferString(`{"memory":"# planted\n"}`))
+	putRR := httptest.NewRecorder()
+	srv.handleAgent(putRR, putReq)
+	if putRR.Code != http.StatusNotFound {
+		t.Fatalf("PUT status = %d, want 404; body=%s", putRR.Code, putRR.Body.String())
+	}
+	if _, err := os.Stat(srv.core.AgentPaths("ghost").Memory); !os.IsNotExist(err) {
+		t.Fatalf("MEMORY.md was created for unknown agent (stat err = %v)", err)
 	}
 }
 
