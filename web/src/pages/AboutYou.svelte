@@ -2,6 +2,7 @@
   import { onDestroy, onMount } from "svelte";
   import { deleteSession, getSession, getUserProfile, listProfiles, saveUserProfile } from "../lib/api";
   import AgentMarkdown from "../lib/AgentMarkdown.svelte";
+  import { randomID } from "../lib/id";
   import { live } from "../lib/live.svelte";
   import RunTargetPicker from "../lib/RunTargetPicker.svelte";
   import WorkspaceFileLinks from "../lib/WorkspaceFileLinks.svelte";
@@ -120,7 +121,7 @@
     otherAnswers = {};
     recoveryRequested = false;
     thinking = true;
-    requestId = crypto.randomUUID();
+    requestId = randomID();
     phase = "interviewing";
     live.send({
       type: "start_interview",
@@ -201,7 +202,7 @@
     if (!recoveryRequested) {
       recoveryRequested = true;
       thinking = true;
-      live.send({ type: "resume_interview", request_id: crypto.randomUUID(), session_id: sessionId });
+      live.send({ type: "resume_interview", request_id: randomID(), session_id: sessionId });
     }
   }
 

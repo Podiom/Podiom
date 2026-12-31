@@ -1,3 +1,7 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { randomID } from "./id";
@@ -9,7 +13,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("randomID with crypto.randomUUID", () => {
+describe("randomID with native UUID support", () => {
   // Deliberately not UUID-shaped: a verbatim pass-through must not reformat
   // or regenerate what the runtime handed back.
   it("returns the runtime UUID verbatim", () => {
@@ -98,4 +102,14 @@ describe("randomID without crypto", () => {
 
     expect(randomID()).toMatch(/^id-[0-9a-z]+-[0-9a-z]{1,8}$/);
   });
+});
+
+it("uses randomID for UUID generation outside the helper", () => {
+  const src = fileURLToPath(new URL("../", import.meta.url));
+  const directUse = /\bcrypto\s*\.\s*randomUUID\b/;
+  const offenders = readdirSync(src, { encoding: "utf8", recursive: true })
+    .filter((path) => /\.(ts|svelte)$/.test(path) && path !== join("lib", "id.ts"))
+    .filter((path) => directUse.test(readFileSync(join(src, path), "utf8")));
+
+  expect(offenders).toEqual([]);
 });
