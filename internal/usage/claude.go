@@ -163,19 +163,20 @@ func parseISO(s string) time.Time {
 	return t
 }
 
-// retryAfter interprets a Retry-After header (delta-seconds or HTTP-date),
-// falling back to now+fallback.
+// retryAfter interprets a Retry-After header (delta-seconds or HTTP-date).
+// Missing, invalid, and expired deadlines use the fallback.
 func retryAfter(header string, fallback time.Duration) time.Time {
 	header = strings.TrimSpace(header)
-	if header != "" {
-		if secs, err := strconv.Atoi(header); err == nil {
-			return time.Now().Add(time.Duration(secs) * time.Second)
+	now := time.Now()
+	const maxDelaySeconds = (1<<63 - 1) / int64(time.Second)
+	if secs, err := strconv.ParseInt(header, 10, 64); err == nil {
+		if secs > 0 && secs <= maxDelaySeconds {
+			return now.Add(time.Duration(secs) * time.Second)
 		}
-		if t, err := http.ParseTime(header); err == nil {
-			return t
-		}
+	} else if at, err := http.ParseTime(header); err == nil && at.After(now) {
+		return at
 	}
-	return time.Now().Add(fallback)
+	return now.Add(fallback)
 }
 
 // expandHome expands a leading ~ to the user's home directory. Shared by codex.go.
