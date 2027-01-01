@@ -72,30 +72,39 @@ func TestSetGlobalLeavesNonMappingFileUntouched(t *testing.T) {
 
 func TestSetGlobalPreservesFallbackComment(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.yaml")
-	raw := "global:\n  permission_timeout: 3m # keep timeout comment\n  fallback: [] # example fallback chain\n"
+	raw := `global:
+  permission_timeout: 3m # keep timeout comment
+  fallback: [] # example fallback chain
+  auto_archive_days: 30
+`
 	if err := os.WriteFile(path, []byte(raw), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := SetGlobal(path, Global{PermissionTimeout: "3m", Fallback: []string{"example-profile"}}); err != nil {
-		t.Fatal(err)
-	}
-	got := mustRead(t, path)
-	if !strings.Contains(got, "# keep timeout comment") {
-		t.Fatalf("neighboring timeout comment lost: %q", got)
-	}
-	if !strings.Contains(got, "# example fallback chain") {
-		t.Errorf("fallback comment lost: %q", got)
-	}
-	var decoded struct {
-		Global struct {
-			Fallback []string
+	// Cover both converting the inline empty list and editing the emitted block list.
+	for _, profile := range []string{"example-profile", "another-profile"} {
+		if err := SetGlobal(path, Global{PermissionTimeout: "3m", Fallback: []string{profile}, AutoArchiveDays: 30}); err != nil {
+			t.Fatal(err)
 		}
-	}
-	if err := yaml.Unmarshal([]byte(got), &decoded); err != nil {
-		t.Fatal(err)
-	}
-	if f := decoded.Global.Fallback; len(f) != 1 || f[0] != "example-profile" {
-		t.Errorf("fallback = %v, want [example-profile]", f)
+		got := mustRead(t, path)
+		if !strings.Contains(got, "\n  permission_timeout: 3m # keep timeout comment\n") ||
+			!strings.Contains(got, "\n  auto_archive_days: 30\n") {
+			t.Fatalf("saving fallback %q changed a neighboring line: %q", profile, got)
+		}
+		if !strings.Contains(got, "\n  fallback: # example fallback chain\n") ||
+			strings.Count(got, "# example fallback chain") != 1 {
+			t.Errorf("saving fallback %q did not keep its comment on the fallback line exactly once: %q", profile, got)
+		}
+		var decoded struct {
+			Global struct {
+				Fallback []string
+			}
+		}
+		if err := yaml.Unmarshal([]byte(got), &decoded); err != nil {
+			t.Fatal(err)
+		}
+		if f := decoded.Global.Fallback; len(f) != 1 || f[0] != profile {
+			t.Errorf("fallback = %v, want [%s]", f, profile)
+		}
 	}
 }
 

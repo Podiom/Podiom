@@ -200,8 +200,12 @@ func setSequenceChild(mapping *yaml.Node, key string, values []string) bool {
 			return false
 		}
 		seq.HeadComment = old.HeadComment
-		seq.LineComment = old.LineComment
 		seq.FootComment = old.FootComment
+		// A block sequence's line comment belongs on its key, as yaml.v3
+		// otherwise emits the comment on the next setting.
+		if old.LineComment != "" {
+			mapping.Content[i].LineComment = old.LineComment
+		}
 		mapping.Content[i+1] = seq
 		return true
 	}
