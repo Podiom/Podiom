@@ -331,6 +331,62 @@ func TestGoalProgressEventsApplyMetrics(t *testing.T) {
 	}
 }
 
+func TestGoalProgressRejectsUnknownMetricBeforeWrites(t *testing.T) {
+	_, srv, cleanup := newGoalTestServer(t)
+	defer cleanup()
+	goal := createGoalViaCore(t, srv, store.Goal{
+		Metrics: []store.GoalMetric{{Name: "Subscribers", Target: 500, Current: 120}},
+	})
+	post := func(body string, status int) string {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodPost, "/api/goals/"+goal.ID+"/events", strings.NewReader(body))
+		rr := httptest.NewRecorder()
+		srv.handleGoal(rr, req)
+		if rr.Code != status {
+			t.Fatalf("progress: got %d %s, want %d", rr.Code, rr.Body.String(), status)
+		}
+		return strings.TrimSpace(rr.Body.String())
+	}
+	post(`{"body":"Published","next_step":"Survey","next_step_why":"Learn","metric_updates":[{"name":"Subscribers","current":180}]}`, http.StatusOK)
+	const update = `{"body":"Surveyed","next_step":"Revise","next_step_why":"Feedback","metric_updates":[{"name":"Subscribers","current":200},{"name":"Unknown","current":210}]}`
+	if msg := post(update, http.StatusBadRequest); msg != `goal has no metric named "Unknown"` {
+		t.Fatalf("unexpected error: %s", msg)
+	}
+
+	ctx := context.Background()
+	got, err := srv.core.GetGoal(ctx, goal.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.NextStep != "Survey" || got.NextStepWhy != "Learn" || got.Metrics[0].Current != 180 {
+		t.Errorf("after rejection: step %q, reason %q, metrics %+v", got.NextStep, got.NextStepWhy, got.Metrics)
+	}
+	events, err := srv.core.ListGoalEvents(ctx, goal.ID, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(events) != 3 {
+		t.Errorf("got %d events after rejection, want 3", len(events))
+	}
+
+	// Retry with both updates targeting the same metric.
+	post(strings.Replace(update, "Unknown", "Subscribers", 1), http.StatusOK)
+	got, err = srv.core.GetGoal(ctx, goal.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Metrics[0].Current != 210 || got.NextStep != "Revise" || got.NextStepWhy != "Feedback" {
+		t.Errorf("after retry: step %q, reason %q, metrics %+v", got.NextStep, got.NextStepWhy, got.Metrics)
+	}
+	events, err = srv.core.ListGoalEvents(ctx, goal.ID, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(events) != 5 || events[0].Kind != store.GoalEventMetricUpdate || events[1].Kind != store.GoalEventProgress || events[1].Body != "Surveyed" {
+		t.Errorf("unexpected timeline after retry: %+v", events)
+	}
+}
+
 // The next step reaches the goal over the same progress endpoint the agent tools
 // use, and a later entry that omits it leaves the stated intent alone.
 func TestGoalProgressEventsStateNextStep(t *testing.T) {
