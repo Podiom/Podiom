@@ -652,3 +652,29 @@ func TestAgentSoulTemplateReturnsCopy(t *testing.T) {
 		t.Fatalf("mutating first AgentSoulTemplate() slice leaked into subsequent call")
 	}
 }
+
+func TestDefaultConfigDocumentsEveryPermissionMode(t *testing.T) {
+	var line string
+	for _, l := range strings.Split(string(defaultConfigYAML), "\n") {
+		if strings.Contains(l, "permission_mode:") && strings.Contains(l, "#") && !strings.Contains(l, "per-agent") {
+			line = l
+			break
+		}
+	}
+	if line == "" {
+		t.Fatal("no documented permission_mode line in config.default.yaml")
+	}
+	_, comment, _ := strings.Cut(line, "#")
+	documented := map[string]bool{}
+	for _, opt := range strings.Split(comment, "|") {
+		if f := strings.Fields(strings.TrimSpace(opt)); len(f) > 0 {
+			documented[f[0]] = true
+		}
+	}
+	for _, m := range PermissionModes() {
+		if !documented[string(m)] {
+			t.Errorf("config.default.yaml permission_mode comment omits %q (modes are %s): %s",
+				m, PermissionModesLabel(), strings.TrimSpace(comment))
+		}
+	}
+}

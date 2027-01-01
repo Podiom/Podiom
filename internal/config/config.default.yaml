@@ -15,7 +15,7 @@ global:
   provider: claude            # default backend for new agents: claude | codex
   model: ""                   # default model name (empty = provider/CLI default)
   effort: medium              # default provider-supported reasoning effort
-  permission_mode: approve    # approve (relay each side-effect to you) | yolo (auto-approve, whole-machine)
+  permission_mode: approve    # approve (relay each side-effect to you) | auto (auto-approve edits in the working directory) | yolo (auto-approve everything, whole-machine)
   permission_timeout: 3m       # approve-mode prompt timeout before auto-deny (Go duration, e.g. 30s, 3m)
   auto_archive_days: 7         # archive inactive sessions after this many days
   # Optional global fallback chain used when an agent declares none of its own.
