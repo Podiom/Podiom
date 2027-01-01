@@ -141,3 +141,49 @@ func assertNoTokenCodex(t *testing.T, snap Snapshot) {
 		t.Errorf("marshaled snapshot contains token: %s", raw)
 	}
 }
+
+func TestCodexBaseURLIgnoresTrailingComment(t *testing.T) {
+	tests := []struct {
+		name string
+		line string
+		want string
+	}{
+		{"double quoted", `chatgpt_base_url = "https://proxy.example/api" # corp proxy`, "https://proxy.example/api"},
+		{"single quoted", `chatgpt_base_url = 'https://proxy.example/api' # corp proxy`, "https://proxy.example/api"},
+		{"no space before comment", `chatgpt_base_url = "https://proxy.example/api"# corp proxy`, "https://proxy.example/api"},
+		{"quotes inside comment", `chatgpt_base_url = "https://proxy.example/api" # the "corp" proxy`, "https://proxy.example/api"},
+		{"hash inside value", `chatgpt_base_url = "https://proxy.example/#/api"`, "https://proxy.example/#/api"},
+		{"no comment", `chatgpt_base_url = "https://proxy.example/api/"`, "https://proxy.example/api"},
+		{"empty value with comment", `chatgpt_base_url = "" # unset`, codexBaseURLDefault},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			t.Setenv("CODEX_HOME", dir)
+			if err := os.WriteFile(filepath.Join(dir, "config.toml"), []byte(tt.line+"\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if got := codexBaseURL(dir); got != tt.want {
+				t.Errorf("codexBaseURL() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestFetchCodexBaseURLWithTrailingComment(t *testing.T) {
+	var hit bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hit = true
+		http.ServeFile(w, r, "testdata/codex_usage.json")
+	}))
+	defer srv.Close()
+	dir := writeCodexAuth(t, true)
+	toml := "chatgpt_base_url = \"" + srv.URL + "\" # corp proxy\n"
+	if err := os.WriteFile(filepath.Join(dir, "config.toml"), []byte(toml), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_ = FetchCodex(context.Background(), srv.Client(), dir)
+	if !hit {
+		t.Fatal("base url with a trailing comment not honored")
+	}
+}

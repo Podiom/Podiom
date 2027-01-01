@@ -111,6 +111,14 @@ func codexBaseURL(homeDir string) string {
 			continue
 		}
 		value = strings.TrimSpace(value)
+		// A quoted value ends at its closing quote; anything after it is a TOML
+		// comment, not part of the URL. Cutting at "#" instead would truncate a
+		// URL that contains one.
+		if len(value) > 1 && (value[0] == '"' || value[0] == '\'') {
+			if end := strings.IndexByte(value[1:], value[0]); end >= 0 {
+				value = value[1 : end+1]
+			}
+		}
 		value = strings.Trim(value, `"'`)
 		if value != "" {
 			return strings.TrimRight(value, "/")
