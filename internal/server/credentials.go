@@ -124,6 +124,12 @@ func (s *Server) storeCredential(w http.ResponseWriter, r *http.Request) {
 		}
 		cred.GoalID = c.GoalID
 		cred.CreatedAt = c.CreatedAt
+		// Who stored it belongs with when it was stored. A new author brings
+		// its own session, so the pair is only carried when none is supplied.
+		if cred.CreatedByAgent == "" {
+			cred.CreatedByAgent = c.CreatedByAgent
+			cred.CreatedBySession = c.CreatedBySession
+		}
 		break
 	}
 	if err := s.core.StoreCredential(r.Context(), cred); err != nil {

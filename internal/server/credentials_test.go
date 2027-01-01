@@ -209,6 +209,57 @@ func TestStoreCredentialOverwriteGuard(t *testing.T) {
 	}
 }
 
+func TestStoreCredentialOverwriteProvenance(t *testing.T) {
+	cases := []struct {
+		name, body, wantAgent, wantSession string
+	}{
+		{
+			// The shape the UI's rotate form sends.
+			name:      "no author keeps the original one",
+			body:      `{"name":"GITHUB_TOKEN","value":"rotated","overwrite":true}`,
+			wantAgent: "atlas", wantSession: "sess-1",
+		},
+		{
+			name:      "new author replaces the original one",
+			body:      `{"name":"GITHUB_TOKEN","value":"rotated","overwrite":true,"created_by_agent":"nova","created_by_session":"sess-2"}`,
+			wantAgent: "nova", wantSession: "sess-2",
+		},
+		{
+			// The old session belongs to the old author, not the new one.
+			name:      "new author without a session does not inherit the old one",
+			body:      `{"name":"GITHUB_TOKEN","value":"rotated","overwrite":true,"created_by_agent":"nova"}`,
+			wantAgent: "nova", wantSession: "",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, srv, cleanup := newAgentAPITestServer(t)
+			defer cleanup()
+
+			if err := srv.core.StoreCredential(context.Background(), creds.Credential{
+				Name: "GITHUB_TOKEN", Value: "original", CreatedAt: "2024-01-02T03:04:05Z",
+				CreatedByAgent: "atlas", CreatedBySession: "sess-1",
+			}); err != nil {
+				t.Fatalf("seed: %v", err)
+			}
+			if rr := postCredential(t, srv, tc.body); rr.Code != http.StatusOK {
+				t.Fatalf("overwrite: %d %s", rr.Code, rr.Body.String())
+			}
+			list := credentialNames(t, srv)
+			if len(list) != 1 {
+				t.Fatalf("listing = %+v", list)
+			}
+			got := list[0]
+			if got.CreatedByAgent != tc.wantAgent || got.CreatedBySession != tc.wantSession {
+				t.Fatalf("provenance = %q/%q, want %q/%q", got.CreatedByAgent, got.CreatedBySession, tc.wantAgent, tc.wantSession)
+			}
+			if got.CreatedAt != "2024-01-02T03:04:05Z" {
+				t.Fatalf("rotation restamped created_at: %+v", got)
+			}
+		})
+	}
+}
+
 func TestStoreCredentialValidation(t *testing.T) {
 	_, srv, cleanup := newAgentAPITestServer(t)
 	defer cleanup()
