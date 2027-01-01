@@ -64,6 +64,9 @@ func GoalStatelessReviewPrompt(goal store.Goal, memory store.GoalMemory, directi
 			if note := strings.TrimSpace(request.DecisionNote); note != "" {
 				fmt.Fprintf(&b, " — User note: %s", note)
 			}
+			if grantErr := strings.TrimSpace(request.ExecutionError); grantErr != "" {
+				fmt.Fprintf(&b, " — Grant error: %s", grantErr)
+			}
 			b.WriteString("\n")
 		}
 		b.WriteString("\n")

@@ -212,6 +212,30 @@ func TestProposeGoalCompletionClearsNextStep(t *testing.T) {
 	}
 }
 
+// Both review paths must expose a failed grant's cause so the next review can
+// distinguish a fixable grant failure from a request that simply awaits approval.
+func TestGoalReviewPromptsCarryGrantError(t *testing.T) {
+	goal := store.Goal{ID: "g1", Title: "Review access"}
+	requests := []store.AccessRequest{
+		{Status: store.AccessFailed, Kind: store.AccessMCPServer, Reason: "Need forecast data", DecisionNote: "Go ahead", ExecutionError: "  catalogue entry not found  "},
+		{Status: store.AccessPending, Kind: store.AccessMCPServer, Reason: "Need another service"},
+	}
+	prompts := map[string]string{
+		"history":   GoalReviewPrompt(goal, nil, requests, nil, nil, nil, GoalActionItems{}),
+		"stateless": GoalStatelessReviewPrompt(goal, store.GoalMemory{}, nil, nil, requests, nil, GoalActionItems{}, nil, nil),
+	}
+	for name, prompt := range prompts {
+		t.Run(name, func(t *testing.T) {
+			if !strings.Contains(prompt, "Grant error: catalogue entry not found") {
+				t.Error("review prompt omitted the failed grant's cause")
+			}
+			if strings.Count(prompt, "Grant error:") != 1 {
+				t.Error("review prompt must render a grant error only for the failed request")
+			}
+		})
+	}
+}
+
 // The review prompt shows the agent its own previous next step with its age, which
 // is what lets the review duty ask "did that happen?" instead of silently drifting.
 func TestGoalReviewPromptCarriesStatedNextStep(t *testing.T) {
