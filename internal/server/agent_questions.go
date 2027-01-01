@@ -107,6 +107,7 @@ func (s *Server) handleAgentQuestion(w http.ResponseWriter, r *http.Request) {
 		s.broadcastGoalPing(r.Context(), res.Goal.ID)
 	}
 	if res.Question.Origin == store.AgentQuestionSchedule {
+		s.resolveNotificationsFor(r.Context(), notify.ResourceAgentQuestion, res.Question.ID)
 		s.broadcastScheduleAttention(r.Context())
 	}
 	writeJSON(w, res.Question, nil)
