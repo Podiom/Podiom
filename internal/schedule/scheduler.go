@@ -660,7 +660,8 @@ func withWebhookPayload(body, payload string) string {
 // Delete removes a schedule: it deletes the markdown file, resyncs so the cron
 // entry is unregistered (Sync drops jobs whose file is gone, R7.2a), and clears
 // the schedule's run history. The sessions those runs produced are preserved.
-func (s *Scheduler) Delete(ctx context.Context, name string) error {
+// It returns the exact filename stem used to key the schedule's stored records.
+func (s *Scheduler) Delete(ctx context.Context, name string) (string, error) {
 	started := time.Now()
 	s.log.Info("schedule delete requested", "event", "schedule", "schedule", name)
 	stem := s.resolveStem(strings.TrimSpace(name))
@@ -668,22 +669,22 @@ func (s *Scheduler) Delete(ctx context.Context, name string) error {
 	if _, err := os.Stat(path); err != nil {
 		if os.IsNotExist(err) {
 			s.log.Warn("schedule delete failed", "event", "schedule", "schedule", name, podiomlog.ErrorAttr(err))
-			return fmt.Errorf("schedule %q not found", name)
+			return "", fmt.Errorf("schedule %q not found", name)
 		}
 		s.log.Warn("schedule delete failed", "event", "schedule", "schedule", name, podiomlog.ErrorAttr(err))
-		return err
+		return "", err
 	}
 	if err := os.Remove(path); err != nil {
 		s.log.Warn("schedule delete failed", "event", "schedule", "schedule", name, podiomlog.ErrorAttr(err))
-		return fmt.Errorf("delete schedule %q: %w", name, err)
+		return "", fmt.Errorf("delete schedule %q: %w", name, err)
 	}
 	s.Sync()
 	if err := s.store.DeleteScheduleRuns(ctx, stem); err != nil {
 		s.log.Warn("schedule delete failed", "event", "schedule", "schedule", name, "stage", "delete_runs", podiomlog.ErrorAttr(err))
-		return err
+		return "", err
 	}
 	s.log.Info("schedule deleted", "event", "schedule", "schedule", name, podiomlog.DurationMS("duration_ms", time.Since(started)))
-	return nil
+	return stem, nil
 }
 
 func (s *Scheduler) pathFor(name string) string {

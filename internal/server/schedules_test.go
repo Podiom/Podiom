@@ -3,8 +3,13 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -114,6 +119,70 @@ func TestScheduleAttentionLifecycle(t *testing.T) {
 	if len(cleared.ScheduleAttention) != 0 {
 		t.Fatalf("schedule attention after delete = %v, want none", cleared.ScheduleAttention)
 	}
+}
+
+func TestDeleteScheduleQuestionsUseResolvedStem(t *testing.T) {
+	ctx := context.Background()
+	paths, srv, sched, cleanup := newGoalSchedulerTestServer(t)
+	defer cleanup()
+	if _, err := sched.Create(ctx, schedule.CreateParams{
+		Name: "Nightly Report", Agent: "atlas", Cron: "0 0 * * *", Body: "Write a report.",
+	}); err != nil {
+		t.Fatalf("create nightly schedule: %v", err)
+	}
+	// Hand-authored schedules preserve the exact casing of the filename stem.
+	const weekly = "Weekly-Report"
+	if err := os.WriteFile(filepath.Join(paths.SchedulesDir, weekly+".md"),
+		[]byte("---\nagent: atlas\ncron: \"0 0 * * *\"\nenabled: false\n---\nWrite a report.\n"), 0o600); err != nil {
+		t.Fatalf("write weekly schedule: %v", err)
+	}
+	db := srv.core.Store()
+	seed := func(stem string) string {
+		t.Helper()
+		q, err := db.CreateAgentQuestion(ctx, store.AgentQuestion{
+			Origin: store.AgentQuestionSchedule, RefID: stem,
+			Questions: []store.AgentQuestionItem{{ID: "choice", Question: "Which report format?"}},
+		})
+		if err != nil {
+			t.Fatalf("seed question for %q: %v", stem, err)
+		}
+		return q.ID
+	}
+	nightlyQuestion := seed("nightly-report")
+	weeklyQuestion := seed(weekly)
+
+	ts := httptest.NewServer(srv.httpSrv.Handler)
+	defer ts.Close()
+	conn := dialWSTest(t, "ws"+strings.TrimPrefix(ts.URL, "http")+"/api/ws")
+	defer conn.Close(websocket.StatusNormalClosure, "")
+	checkAttention := func(messageType string, want []string) {
+		t.Helper()
+		msg := readWSTestUntil(t, conn, messageType, func(msg ServerMessage) bool { return msg.Type == messageType })
+		if !slices.Equal(msg.ScheduleAttention, want) {
+			t.Fatalf("%s schedule attention = %v, want %v", messageType, msg.ScheduleAttention, want)
+		}
+	}
+	checkAttention("state", []string{weekly, "nightly-report"})
+
+	deleteSchedule := func(name, questionID string, wantAttention []string) {
+		t.Helper()
+		rr := httptest.NewRecorder()
+		srv.httpSrv.Handler.ServeHTTP(rr, httptest.NewRequest(http.MethodDelete, "/api/schedules/"+url.PathEscape(name), nil))
+		if rr.Code != http.StatusOK {
+			t.Fatalf("delete %q status = %d, body=%s", name, rr.Code, rr.Body.String())
+		}
+		var result map[string]string
+		if err := json.Unmarshal(rr.Body.Bytes(), &result); err != nil || result["deleted"] != name {
+			t.Fatalf("delete %q response = %v, err=%v", name, result, err)
+		}
+		if _, err := db.GetAgentQuestion(ctx, questionID); !errors.Is(err, store.ErrNotFound) {
+			t.Fatalf("question for %q still present or lookup failed: %v", name, err)
+		}
+		checkAttention("schedule_attention", wantAttention)
+	}
+
+	deleteSchedule("Nightly Report", nightlyQuestion, []string{weekly})
+	deleteSchedule(weekly, weeklyQuestion, nil)
 }
 
 // webhookTestSchedule creates a webhook-triggered schedule and returns the

@@ -450,8 +450,8 @@ Summarise the calendar.
 		t.Fatalf("run now: %v", err)
 	}
 
-	if err := s.Delete(ctx, "morning"); err != nil {
-		t.Fatalf("delete schedule: %v", err)
+	if stem, err := s.Delete(ctx, "morning"); err != nil || stem != "morning" {
+		t.Fatalf("delete schedule: stem=%q, err=%v", stem, err)
 	}
 	if _, err := os.Stat(paths.SchedulesDir + "/morning.md"); !os.IsNotExist(err) {
 		t.Fatalf("schedule file should be gone: err = %v", err)
@@ -473,7 +473,7 @@ Summarise the calendar.
 		t.Fatalf("run history should be cleared, got %d", len(runs))
 	}
 
-	if err := s.Delete(ctx, "ghost"); err == nil {
+	if _, err := s.Delete(ctx, "ghost"); err == nil {
 		t.Fatal("expected error deleting a missing schedule")
 	}
 }
@@ -1050,8 +1050,8 @@ func TestRunNowAndDeleteFindScheduleByListedName(t *testing.T) {
 			if runs, err := c.Store().ListScheduleRuns(ctx, stem, 10); err != nil || len(runs) != 1 {
 				t.Fatalf("expected one run under %q: %v, %v", stem, runs, err)
 			}
-			if err := s.Delete(ctx, name); err != nil {
-				t.Fatalf("delete: %v", err)
+			if deleted, err := s.Delete(ctx, name); err != nil || deleted != stem {
+				t.Fatalf("delete: stem=%q, want %q, err=%v", deleted, stem, err)
 			}
 			if _, err := s.Status(ctx, stem); err == nil {
 				t.Fatal("deleted schedule still has status")
