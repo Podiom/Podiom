@@ -342,6 +342,8 @@ func upsertProfile(root *yaml.Node, profile Profile) (bool, error) {
 		if profileNodeEqual(entry, profile) {
 			return false, nil
 		}
+		next.HeadComment = entry.HeadComment
+		next.FootComment = entry.FootComment
 		profiles.Content[i] = next
 		return true, nil
 	}
