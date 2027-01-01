@@ -400,6 +400,52 @@ Authorization = "Bearer secret"
 	}
 }
 
+func TestImportCodexArrayTrailingComma(t *testing.T) {
+	tests := []struct {
+		name string
+		args string
+		want []string
+	}{
+		{
+			name: "trailing comma adds no argument",
+			args: `"-y", "@upstash/context7-mcp",`,
+			want: []string{"-y", "@upstash/context7-mcp"},
+		},
+		{
+			name: "explicit empty argument is preserved",
+			args: `"a", ""`,
+			want: []string{"a", ""},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			codexPath := filepath.Join(dir, "config.toml")
+			config := "[mcp_servers.context7]\ncommand = \"npx\"\nargs = [" + tt.args + "]\n"
+			if err := os.WriteFile(codexPath, []byte(config), 0o600); err != nil {
+				t.Fatal(err)
+			}
+
+			servers, err := ImportCodex(codexPath)
+			if err != nil {
+				t.Fatalf("import codex: %v", err)
+			}
+			if len(servers) != 1 {
+				t.Fatalf("codex import len = %d: %+v", len(servers), servers)
+			}
+			if len(servers[0].Args) != len(tt.want) {
+				t.Fatalf("args = %#v, want %#v", servers[0].Args, tt.want)
+			}
+			for i, want := range tt.want {
+				if got := servers[0].Args[i]; got != want {
+					t.Errorf("args[%d] = %q, want %q", i, got, want)
+				}
+			}
+		})
+	}
+}
+
 func TestImportCodexFoldsChildEnvTableIntoServerAndClaudeConfig(t *testing.T) {
 	dir := t.TempDir()
 	codexPath := filepath.Join(dir, "config.toml")
