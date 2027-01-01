@@ -214,6 +214,70 @@ func TestRepairGoalMemoryLeavesGoalPausedAndFeedbackPending(t *testing.T) {
 	}
 }
 
+// A goal with blocked memory can be abandoned, and reopening it has to wait for
+// the repair just as resuming it does.
+func TestReopeningAGoalWaitsForMemoryRepair(t *testing.T) {
+	ctx := context.Background()
+	c, fake, cleanup := newScheduledTestCore(t)
+	defer cleanup()
+	if _, err := c.CreateAgent(ctx, CreateAgentRequest{Name: "lead", Provider: config.ProviderClaude}); err != nil {
+		t.Fatal(err)
+	}
+	goal, err := c.CreateGoal(ctx, store.Goal{Title: "Reopen with care", LeadAgent: "lead"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.blockGoalMemory(ctx, goal.ID, "validation_failed", "bad document"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.TransitionGoal(ctx, goal.ID, store.GoalAbandoned, "Give up"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.TransitionGoal(ctx, goal.ID, store.GoalActive, "Reopen"); err == nil {
+		t.Fatal("abandoned goal reopened before memory repair")
+	}
+	got, err := c.GetGoal(ctx, goal.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Status != store.GoalAbandoned || got.NextReviewAt != "" {
+		t.Fatalf("refused reopen moved the goal: %+v", got)
+	}
+
+	// The repair works from here and leaves the goal paused, ready to resume.
+	fake.Responses = []string{"GOAL_MEMORY_VALID"}
+	if _, err := c.RepairGoalMemory(ctx, goal.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.TransitionGoal(ctx, goal.ID, store.GoalActive, "Resume after repair"); err != nil {
+		t.Fatalf("resume after repair: %v", err)
+	}
+}
+
+// With healthy memory an abandoned goal still reopens.
+func TestReopeningAnAbandonedGoalWithHealthyMemory(t *testing.T) {
+	ctx := context.Background()
+	c, _, cleanup := newScheduledTestCore(t)
+	defer cleanup()
+	if _, err := c.CreateAgent(ctx, CreateAgentRequest{Name: "lead", Provider: config.ProviderClaude}); err != nil {
+		t.Fatal(err)
+	}
+	goal, err := c.CreateGoal(ctx, store.Goal{Title: "Try again", LeadAgent: "lead"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.TransitionGoal(ctx, goal.ID, store.GoalAbandoned, "Give up"); err != nil {
+		t.Fatal(err)
+	}
+	got, err := c.TransitionGoal(ctx, goal.ID, store.GoalActive, "Reopen")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Status != store.GoalActive {
+		t.Fatalf("goal status = %s, want active", got.Status)
+	}
+}
+
 func TestRepairGoalMemoryValidationFailureIsAtomic(t *testing.T) {
 	ctx := context.Background()
 	c, fake, cleanup := newScheduledTestCore(t)

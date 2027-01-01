@@ -278,7 +278,7 @@ func (c *Core) TransitionGoal(ctx context.Context, id string, to store.GoalStatu
 	if !goalTransitionAllowed(from, to) {
 		return store.Goal{}, fmt.Errorf("goal cannot go from %s to %s", from, to)
 	}
-	if from == store.GoalPaused && to == store.GoalActive {
+	if to == store.GoalActive {
 		if memory, memoryErr := c.store.GetGoalMemoryForDisplay(ctx, goal.ID); memoryErr == nil && memory.Status == store.GoalMemoryBlocked {
 			return store.Goal{}, fmt.Errorf("repair goal memory before resuming")
 		}
