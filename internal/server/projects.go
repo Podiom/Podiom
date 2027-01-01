@@ -206,6 +206,14 @@ func (s *Server) handleProject(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Everything below is keyed on id alone, so an unrecognised sub-path would
+	// otherwise act on the project itself — a DELETE of any unknown action
+	// removes it. Every sibling router 404s instead.
+	if action != "" {
+		http.Error(w, "unknown project action", http.StatusNotFound)
+		return
+	}
+
 	switch r.Method {
 	case http.MethodGet:
 		project, err := s.core.GetProject(r.Context(), id)
@@ -650,6 +658,13 @@ func (s *Server) handleTask(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		writeJSON(w, map[string]string{"body": body}, nil)
+		return
+	}
+
+	// Same fall-through as handleProject: an unknown sub-path would reach the
+	// id-keyed CRUD below and a DELETE would remove the task.
+	if action != "" {
+		http.Error(w, "unknown task action", http.StatusNotFound)
 		return
 	}
 
