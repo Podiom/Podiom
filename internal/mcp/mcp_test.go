@@ -1,8 +1,10 @@
 package mcp
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -443,6 +445,112 @@ func TestImportCodexArrayTrailingComma(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestImportCodexWrappedValues(t *testing.T) {
+	tests := map[string]string{
+		"wrapped": `[mcp_servers.filesystem]
+command = "npx"
+description = 'literal [ in a string'
+args = [ # ] does not end the array
+  "-y",
+  # An intervening comment can contain [ and {
+  "@example/filesystem",
+
+  "keep \"[quotes\" and #hash",
+  "C:\\Demo"
+] # } is only a comment
+env = {
+  Z_PATH = "path [with], # literal",
+  A_OPTS = "keep \"{quotes\" and \\"
+}
+`,
+		"single line": `[mcp_servers.filesystem]
+command = "npx"
+args = ["-y", "@example/filesystem", "keep \"[quotes\" and #hash", "C:\\Demo"]
+env = { Z_PATH = "path [with], # literal", A_OPTS = "keep \"{quotes\" and \\" }
+`,
+	}
+	wantArgs := []string{"-y", "@example/filesystem", `keep "[quotes" and #hash`, `C:\Demo`}
+	wantEnv := EnvVars{
+		{Name: "A_OPTS", Value: `keep "{quotes" and \`},
+		{Name: "Z_PATH", Value: "path [with], # literal"},
+	}
+
+	for name, config := range tests {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "config.toml")
+			if err := os.WriteFile(path, []byte(config), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			servers, err := ImportCodex(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(servers) != 1 || servers[0].Name != "filesystem" || servers[0].Command != "npx" {
+				t.Fatalf("unexpected imported servers: %+v", servers)
+			}
+			if got := servers[0].Args; !slices.Equal(got, wantArgs) {
+				t.Errorf("imported args = %q, want %q", got, wantArgs)
+			}
+			if got := servers[0].EnvVars; !slices.Equal(got, wantEnv) {
+				t.Errorf("imported env = %+v, want %+v", got, wantEnv)
+			}
+
+			claude := ClaudeConfig(servers, nil)["mcpServers"].(map[string]any)["filesystem"].(map[string]any)
+			if got, _ := claude["args"].([]string); !slices.Equal(got, wantArgs) {
+				t.Errorf("Claude args = %q, want %q", got, wantArgs)
+			}
+			wantClaudeEnv := map[string]string{"A_OPTS": wantEnv[0].Value, "Z_PATH": wantEnv[1].Value}
+			if got, _ := claude["env"].(map[string]string); !maps.Equal(got, wantClaudeEnv) {
+				t.Errorf("Claude env = %v, want %v", got, wantClaudeEnv)
+			}
+		})
+	}
+}
+
+func TestImportCodexUnclosedValuesDoNotSkipNextTable(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.toml")
+	if err := os.WriteFile(path, []byte(`[mcp_servers.broken_args]
+command = "server"
+args = [
+  "partial"
+
+[mcp_servers.broken_env] # begin next server even though args was unclosed
+command = "server"
+env = {
+  KEY = "partial"
+
+[mcp_servers.working]
+command = "other-server"
+args = ["--ok"]
+env = { KEY = "kept" }
+`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	servers, err := ImportCodex(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(servers) != 3 {
+		t.Fatalf("imported %d servers, want 3: %+v", len(servers), servers)
+	}
+	for _, server := range servers {
+		switch server.Name {
+		case "broken_args", "broken_env":
+			if len(server.Args) != 0 || len(server.EnvVars) != 0 {
+				t.Errorf("imported incomplete value: %+v", server)
+			}
+		case "working":
+			if server.Command != "other-server" || !slices.Equal(server.Args, []string{"--ok"}) ||
+				!slices.Equal(server.EnvVars, EnvVars{{Name: "KEY", Value: "kept"}}) {
+				t.Errorf("lost config after malformed value: %+v", server)
+			}
+		default:
+			t.Errorf("unexpected imported server: %+v", server)
+		}
 	}
 }
 
