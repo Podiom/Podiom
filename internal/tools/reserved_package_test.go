@@ -24,6 +24,8 @@ func TestValidateRejectsReservedPackageName(t *testing.T) {
 		{"uv package uv", Spec{Tool: "myuv", Installer: InstallerUV, Package: "uv"}, "uv"},
 		{"uv package pinned", Spec{Tool: "myuv", Installer: InstallerUV, Package: "uv==0.4.0"}, "uv"},
 		{"cargo package cargo", Spec{Tool: "mycargo", Installer: InstallerCargo, Package: "cargo"}, "cargo"},
+		{"cargo package git", Spec{Tool: "safe", Installer: InstallerCargo, Package: "git"}, "git"},
+		{"cargo package with version", Spec{Tool: "safe", Installer: InstallerCargo, Package: "git@0.1.0"}, "git"},
 		{"go module path ending in node", Spec{Tool: "safe", Installer: InstallerGo, Package: "example.com/x/node"}, "node"},
 		{"go module path with version", Spec{Tool: "safe", Installer: InstallerGo, Package: "example.com/x/git@v1.2.3"}, "git"},
 		{"go module path with /v2", Spec{Tool: "safe", Installer: InstallerGo, Package: "example.com/x/node/v2"}, "node"},
@@ -51,6 +53,7 @@ func TestValidateAllowsOrdinaryPackages(t *testing.T) {
 		{Tool: "tsc", Installer: InstallerNPM, Package: "@scoped/typescript"},
 		{Tool: "npm-check", Installer: InstallerNPM, Package: "npm-check-updates"},
 		{Tool: "ruff", Installer: InstallerUV, Package: "ruff", Version: "0.5.0"},
+		{Tool: "gitui", Installer: InstallerCargo, Package: "gitui@0.24.3"},
 		{Tool: "gopls", Installer: InstallerGo, Package: "golang.org/x/tools/gopls@latest"},
 		// A major-version element is skipped, not the whole path judged reserved.
 		{Tool: "gh", Installer: InstallerGo, Package: "github.com/cli/cli/v2"},
