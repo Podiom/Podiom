@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -1015,11 +1016,14 @@ type projectExecutionContext struct {
 func (c *Core) sessionProjectExecutionContext(ctx context.Context, sess store.Session) (projectExecutionContext, error) {
 	projectID := strings.TrimSpace(sess.ProjectID)
 	if projectID == "" && strings.TrimSpace(sess.TaskID) != "" {
+		// Deleting a task preserves its sessions, so the task may be gone.
 		task, err := c.store.GetTask(ctx, sess.TaskID)
-		if err != nil {
+		switch {
+		case err == nil:
+			projectID = strings.TrimSpace(task.ProjectID)
+		case !errors.Is(err, store.ErrNotFound):
 			return projectExecutionContext{}, err
 		}
-		projectID = strings.TrimSpace(task.ProjectID)
 	}
 	if projectID == "" {
 		return projectExecutionContext{}, nil
