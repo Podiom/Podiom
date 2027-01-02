@@ -172,6 +172,13 @@ func (s *Service) resolveInstallDir(base string, ref SkillRef) (string, error) {
 		return err == nil && info.IsDir()
 	}
 
+	// An existing managed entry for this skill owns its directory whatever the
+	// skill is called now: an upstream rename is an update, not a new install.
+	for name, e := range entries {
+		if dedupKey(SkillRef{Owner: e.Owner, Repo: e.Repo, Path: e.Path}) == dedupKey(ref) {
+			return name, nil
+		}
+	}
 	if managed(base) || !exists(base) {
 		return base, nil
 	}
