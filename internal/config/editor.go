@@ -338,6 +338,8 @@ func upsertProfile(root *yaml.Node, profile Profile) (bool, error) {
 			FootComment: profiles.FootComment,
 		}
 	}
+	// Keep profile lists readable even when the template starts with profiles: [].
+	profiles.Style &^= yaml.FlowStyle
 	next := profileNode(profile)
 	for i, entry := range profiles.Content {
 		if profileNodeName(entry) != profile.Name {

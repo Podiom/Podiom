@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -216,6 +217,41 @@ func TestRemoveAgentNoOpsWhenAgentOrAgentsSectionAbsent(t *testing.T) {
 	if string(got) != rawWithoutAgents {
 		t.Fatalf("missing agents edit should not rewrite file:\n%s", got)
 	}
+}
+
+func TestUpsertProfileWritesBlockSequence(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	const example = "# Example: add a work profile"
+	if err := os.WriteFile(path, []byte("profiles: []\n"+example+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	work := Profile{Name: "work", Provider: ProviderClaude, ConfigDir: "/example/work"}
+	personal := Profile{Name: "personal", Provider: ProviderCodex, HomeDir: "/example/personal"}
+	updated := Profile{Name: work.Name, Provider: work.Provider, ConfigDir: "/example/updated"}
+	upsertAndCheck := func(edit Profile, want ...Profile) {
+		t.Helper()
+		if err := UpsertProfile(path, edit); err != nil {
+			t.Fatal(err)
+		}
+		got := mustRead(t, path)
+		if !strings.Contains(got, "profiles:\n  - name: work\n") {
+			t.Errorf("expected a block profile list, got:\n%s", got)
+		}
+		if strings.Count(got, example) != 1 {
+			t.Errorf("profile comment did not survive exactly once:\n%s", got)
+		}
+		cfg, err := Load(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(cfg.Profiles, want) {
+			t.Errorf("profiles after reload = %+v, want %+v", cfg.Profiles, want)
+		}
+	}
+	upsertAndCheck(work, work)
+	upsertAndCheck(personal, work, personal)
+	upsertAndCheck(updated, updated, personal)
 }
 
 func TestUpsertProfilePreservesEntryComments(t *testing.T) {
