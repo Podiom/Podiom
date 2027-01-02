@@ -2,6 +2,7 @@ package adapter
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -519,6 +520,45 @@ func TestCodexPermissionsApprovalStrictReview(t *testing.T) {
 		t.Fatalf("scope should stay turn-scoped: %#v", policyDeny)
 	}
 }
+
+// failingRelay stands in for a policy relay that never answers in time.
+type failingRelay struct{}
+
+func (failingRelay) RequestPermission(context.Context, PermissionRequest, time.Duration) (PermissionDecision, error) {
+	return PermissionDecision{Behavior: "deny"}, fmt.Errorf("permission request timed out")
+}
+
+// TestCodexUnansweredPermissionDoesNotEscalateTurn: when the relay fails, no
+// human has judged the command, so the fallback denial must not set
+// strictAutoReview and route the rest of the turn through the same relay.
+func TestCodexUnansweredPermissionDoesNotEscalateTurn(t *testing.T) {
+	client := newCodexClient("codex", "", "", "", "", nil, nil, slogDiscard())
+	sink := &captureWriteCloser{}
+	client.stdin = sink
+	client.active[codexTurnKey{threadID: "thread-1", turnID: "turn-1"}] = codexActiveTurn{
+		ctx: context.Background(), podiomTurnID: "podiom-turn-1",
+		relay: failingRelay{}, timeout: time.Second,
+	}
+	var out struct {
+		Result map[string]any `json:"result"`
+	}
+	client.handleServerRequest(codexRPCMessage{
+		ID:     json.RawMessage(`7`),
+		Method: "item/permissions/requestApproval",
+		Params: json.RawMessage(`{"threadId":"thread-1","turnId":"turn-1","permissions":{}}`),
+	})
+	if err := json.Unmarshal(bytes.TrimSpace(sink.buf.Bytes()), &out); err != nil {
+		t.Fatalf("response not JSON: %v (%q)", err, sink.buf.String())
+	}
+	if out.Result["strictAutoReview"] != false {
+		t.Fatalf("a relay that failed must not escalate the turn: %#v", out.Result)
+	}
+}
+
+type captureWriteCloser struct{ buf bytes.Buffer }
+
+func (c *captureWriteCloser) Write(p []byte) (int, error) { return c.buf.Write(p) }
+func (c *captureWriteCloser) Close() error                { return nil }
 
 func TestCodexToolUsesFromItems(t *testing.T) {
 	client := newCodexClient("codex", "", "", "", "", nil, nil, slogDiscard())
