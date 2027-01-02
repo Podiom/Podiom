@@ -181,7 +181,7 @@ func setScalarChild(mapping *yaml.Node, key, value string) bool {
 }
 
 // setSequenceChild upserts key->[]values in a mapping. An empty slice removes
-// the key. Reports whether it mutated.
+// the key when one was set with entries. Reports whether it mutated.
 func setSequenceChild(mapping *yaml.Node, key string, values []string) bool {
 	seq := &yaml.Node{Kind: yaml.SequenceNode}
 	for _, v := range values {
@@ -191,13 +191,13 @@ func setSequenceChild(mapping *yaml.Node, key string, values []string) bool {
 		if mapping.Content[i].Value != key {
 			continue
 		}
-		if len(values) == 0 {
-			mapping.Content = append(mapping.Content[:i], mapping.Content[i+2:]...)
-			return true
-		}
 		old := mapping.Content[i+1]
 		if sequenceEqual(old, values) {
 			return false
+		}
+		if len(values) == 0 {
+			mapping.Content = append(mapping.Content[:i], mapping.Content[i+2:]...)
+			return true
 		}
 		seq.HeadComment = old.HeadComment
 		seq.FootComment = old.FootComment

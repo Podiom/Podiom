@@ -105,6 +105,21 @@ func TestSetGlobalDropsEmptyFallbackAndModel(t *testing.T) {
 	}
 }
 
+func TestSetGlobalKeepsUntouchedEmptyFallback(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	raw := "global:\n  provider: claude\n  # Optional global fallback chain.\n  fallback: []\n"
+	if err := os.WriteFile(path, []byte(raw), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := SetGlobal(path, Global{Provider: ProviderClaude, Model: "opus"}); err != nil {
+		t.Fatalf("set global: %v", err)
+	}
+	text := mustRead(t, path)
+	if !strings.Contains(text, "fallback: []") || !strings.Contains(text, "# Optional global fallback chain.") {
+		t.Fatalf("untouched empty fallback and its comment were deleted:\n%s", text)
+	}
+}
+
 func TestValidateGlobal(t *testing.T) {
 	profiles := map[string]Provider{"personal": ProviderClaude, "codex-main": ProviderCodex}
 	cases := []struct {
