@@ -412,7 +412,8 @@ var ErrWebhookDisabled = errors.New("schedule disabled")
 // ExecuteWebhookRun so a slow agent run never holds the sender's connection
 // open.
 func (s *Scheduler) PrepareWebhookRun(ctx context.Context, name, secret string) (Schedule, store.ScheduleRun, error) {
-	sched, err := Parse(s.pathFor(name))
+	stem := s.resolveStem(strings.TrimSpace(name))
+	sched, err := Parse(s.pathFor(stem))
 	if err != nil {
 		s.log.Warn("schedule webhook rejected", "event", "schedule", "schedule", name, "reason", "parse", podiomlog.ErrorAttr(err))
 		return Schedule{}, store.ScheduleRun{}, ErrWebhookUnauthorized
@@ -433,7 +434,7 @@ func (s *Scheduler) PrepareWebhookRun(ctx context.Context, name, secret string) 
 	}
 
 	run, err := s.store.CreateScheduleRun(ctx, store.ScheduleRun{
-		ScheduleName: name,
+		ScheduleName: stem,
 		Trigger:      store.TriggerWebhook,
 		Status:       store.RunRunning,
 	})

@@ -217,6 +217,30 @@ func TestSyncSkipsWebhookOnlySchedule(t *testing.T) {
 	}
 }
 
+func TestPrepareWebhookRunByTitle(t *testing.T) {
+	ctx := context.Background()
+	s, c, _, cleanup := newTestScheduler(t)
+	defer cleanup()
+
+	st, err := s.Create(ctx, CreateParams{
+		Name: "On Push", Agent: "jared", Webhook: true, Enabled: true, Body: "Review the push",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, run, err := s.PrepareWebhookRun(ctx, "On Push", st.WebhookSecret)
+	if err != nil {
+		t.Fatalf("prepare webhook by title: %v", err)
+	}
+	runs, err := c.Store().ListScheduleRuns(ctx, "on-push", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(runs) != 1 || runs[0].ID != run.ID {
+		t.Fatalf("expected run %s in on-push history, got %+v", run.ID, runs)
+	}
+}
+
 // TestWebhookRunRecordsTriggerAndPayload covers the happy path end to end: the
 // secret authorizes, the run is recorded as webhook-triggered, and the request
 // body reaches the agent's prompt so the run can react to what fired it.
