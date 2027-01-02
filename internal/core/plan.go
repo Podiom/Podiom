@@ -178,6 +178,9 @@ func (c *Core) ApprovePlan(ctx context.Context, sessionID string) (PlanDecision,
 			return PlanDecision{}, err
 		}
 	}
+	if err := c.RestoreRoadmapSessionTaskToInProgress(ctx, sess.ID); err != nil {
+		return PlanDecision{}, err
+	}
 	c.log.Info("plan approved", "event", "plan", "session", sess.ID, "agent", sess.AgentName, "yolo", updated.PermissionMode == config.PermissionYolo)
 	return PlanDecision{
 		Session:     updated,

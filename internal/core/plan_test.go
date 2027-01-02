@@ -104,6 +104,63 @@ func TestPlanSessionSubmitRejectApproveFlow(t *testing.T) {
 	}
 }
 
+func TestApprovePlanRestoresRoadmapTaskToInProgress(t *testing.T) {
+	ctx := context.Background()
+	c, cleanup := newTestCore(t)
+	defer cleanup()
+
+	if _, err := c.CreateAgent(ctx, CreateAgentRequest{Name: "planner", Provider: config.ProviderCodex}); err != nil {
+		t.Fatalf("create agent: %v", err)
+	}
+	task, err := c.CreateTask(ctx, store.Task{Title: "Needs a plan", AssignedAgent: "planner", PlanRequired: true})
+	if err != nil {
+		t.Fatalf("create task: %v", err)
+	}
+	session, err := c.StartTask(ctx, StartTaskRequest{TaskID: task.ID})
+	if err != nil {
+		t.Fatalf("start task: %v", err)
+	}
+
+	checkStatus := func(phase string, want store.TaskStatus) {
+		t.Helper()
+		got, err := c.GetTask(ctx, task.ID)
+		if err != nil {
+			t.Fatalf("get task %s: %v", phase, err)
+		}
+		if got.Status != want {
+			t.Errorf("task status %s = %q, want %q", phase, got.Status, want)
+		}
+	}
+	checkStatus("after start", store.TaskInProgress)
+
+	planPath := filepath.Join(c.paths.ProjectsDir, "unassigned", "plans", "plan.md")
+	markdown := validStructuredPlanMarkdown("Roadmap task")
+	if err := os.MkdirAll(filepath.Dir(planPath), 0o755); err != nil {
+		t.Fatalf("mkdir plans: %v", err)
+	}
+	if err := os.WriteFile(planPath, []byte(markdown), 0o644); err != nil {
+		t.Fatalf("write plan: %v", err)
+	}
+	if _, err := c.SubmitPlan(ctx, SubmitPlanRequest{SessionID: session.ID, FilePath: planPath, Markdown: markdown}); err != nil {
+		t.Fatalf("submit plan: %v", err)
+	}
+	checkStatus("after submission", store.TaskReview)
+
+	if _, err := c.ApprovePlan(ctx, session.ID); err != nil {
+		t.Fatalf("approve plan: %v", err)
+	}
+	checkStatus("after approval", store.TaskInProgress)
+
+	moved, err := c.MoveRoadmapSessionTaskToReview(ctx, session.ID)
+	if err != nil {
+		t.Fatalf("move to review after implementation: %v", err)
+	}
+	if !moved {
+		t.Error("completion should move the task back to review")
+	}
+	checkStatus("after completion", store.TaskReview)
+}
+
 func TestSubmitPlanUnassignedSessionRoutesToUnassignedDir(t *testing.T) {
 	ctx := context.Background()
 	c, cleanup := newTestCore(t)
