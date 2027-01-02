@@ -92,7 +92,26 @@ func TestCleanSoulMarkdownDropsPreamble(t *testing.T) {
 	}{
 		{"chat preamble", "Sure! Here you go:\n\n" + want},
 		{"fenced document", "```markdown\n" + want + "```"},
+		{"chat preamble before fenced document", "Here is your draft:\n\n```markdown\n" + want + "```"},
 		{"heading-less document", "Name: juno\n\n## Purpose\n\n- help\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := CleanSoulMarkdown(tc.raw); got != want {
+				t.Fatalf("CleanSoulMarkdown() = %q, want %q", got, want)
+			}
+		})
+	}
+}
+
+func TestCleanSoulMarkdownKeepsTrailingCodeBlock(t *testing.T) {
+	const want = "# Identity\n\nName: juno\n\n## Example\n\n```go\nfmt.Println(42)\n```\n"
+	for _, tc := range []struct {
+		name string
+		raw  string
+	}{
+		{"plain document", want},
+		{"wrapped document", "````markdown\n" + want + "````"},
+		{"chat preamble before wrapped document", "Here's the profile:\n\n````markdown\n" + want + "````"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := CleanSoulMarkdown(tc.raw); got != want {

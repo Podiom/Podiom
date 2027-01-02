@@ -176,20 +176,19 @@ Make it specific enough that someone could predict how you would behave on a new
 // guarantees the document starts with the expected identity heading.
 func CleanSoulMarkdown(raw string) string {
 	s := strings.TrimSpace(raw)
-	if strings.HasPrefix(s, "```") {
-		lines := strings.Split(s, "\n")
-		if len(lines) > 0 && strings.HasPrefix(strings.TrimSpace(lines[0]), "```") {
-			lines = lines[1:]
-		}
-		if len(lines) > 0 && strings.HasPrefix(strings.TrimSpace(lines[len(lines)-1]), "```") {
-			lines = lines[:len(lines)-1]
-		}
-		s = strings.TrimSpace(strings.Join(lines, "\n"))
-	}
-	// Drop chat preambles only after removing a surrounding code fence.
+	// Drop the preamble along with any opening fence before the heading.
 	if idx := strings.Index(s, "# Identity"); idx > 0 {
 		s = s[idx:]
 	}
+	lines := strings.Split(s, "\n")
+	if strings.HasPrefix(strings.TrimSpace(lines[0]), "```") {
+		lines = lines[1:]
+	}
+	// A paired fence may close a real code block at the end of the document.
+	if len(lines) > 0 && strings.HasPrefix(strings.TrimSpace(lines[len(lines)-1]), "```") && fenceLines(lines)%2 == 1 {
+		lines = lines[:len(lines)-1]
+	}
+	s = strings.TrimSpace(strings.Join(lines, "\n"))
 	if !strings.HasPrefix(s, "# Identity") {
 		s = "# Identity\n\n" + s
 	}
