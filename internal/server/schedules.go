@@ -172,14 +172,15 @@ func (s *Server) handleSchedule(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
-		if err := s.scheduler.Delete(r.Context(), name); err != nil {
+		stem, err := s.scheduler.Delete(r.Context(), name)
+		if err != nil {
 			writeJSON(w, nil, err)
 			return
 		}
 		// Drop any deferred questions this schedule accumulated (the file is gone;
 		// there is no FK to cascade from).
 		if s.core != nil {
-			if err := s.core.DeleteAgentQuestions(r.Context(), store.AgentQuestionSchedule, name); err != nil {
+			if err := s.core.DeleteAgentQuestions(r.Context(), store.AgentQuestionSchedule, stem); err != nil {
 				s.log.Warn("delete schedule questions failed", "event", "question", "schedule", name, "err", err)
 			}
 			s.broadcastScheduleAttention(r.Context())
@@ -283,7 +284,7 @@ func (s *Server) deleteGoalSchedules(ctx context.Context, goalID string) {
 		if st.GoalID != goalID {
 			continue
 		}
-		if err := s.scheduler.Delete(ctx, st.Name); err != nil {
+		if _, err := s.scheduler.Delete(ctx, st.Name); err != nil {
 			s.log.Warn("goal schedule cleanup failed", "event", "goal", "goal", goalID, "schedule", st.Name, "err", err)
 			continue
 		}
