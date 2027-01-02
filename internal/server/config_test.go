@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 
 	"github.com/Podiom/Podiom/internal/config"
+	"gopkg.in/yaml.v3"
 )
 
 func TestPatchConfigUpdatesPermissionTimeout(t *testing.T) {
@@ -242,5 +244,52 @@ func TestPatchConfigRejectsInvalidPermissionTimeout(t *testing.T) {
 
 	if rr.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want 400; body=%s", rr.Code, rr.Body.String())
+	}
+}
+
+func TestConfigEffort(t *testing.T) {
+	for _, method := range []string{http.MethodPatch, http.MethodPut} {
+		t.Run(method, func(t *testing.T) {
+			paths, srv, cleanup := newAgentAPITestServer(t)
+			defer cleanup()
+			request := func(method, path, body string) *httptest.ResponseRecorder {
+				req := httptest.NewRequest(method, path, strings.NewReader(body))
+				req.RemoteAddr = "127.0.0.1:1234"
+				rr := httptest.NewRecorder()
+				srv.httpSrv.Handler.ServeHTTP(rr, req)
+				return rr
+			}
+			setEffort := func(value string, status int, want string) {
+				t.Helper()
+				rr := request(method, "/api/config", `{"effort":"`+value+`"}`)
+				if rr.Code != status {
+					t.Errorf("effort %q: status = %d, want %d; body=%s", value, rr.Code, status, rr.Body.String())
+				}
+				if got := srv.core.GetGlobal().Effort; got != want {
+					t.Errorf("live effort = %q, want %q", got, want)
+				}
+				// config.Load applies defaults to empty effort values.
+				raw, err := os.ReadFile(paths.ConfigYAML)
+				if err != nil {
+					t.Fatal(err)
+				}
+				var cfg config.Config
+				if err := yaml.Unmarshal(raw, &cfg); err != nil {
+					t.Fatal(err)
+				}
+				if got := cfg.Global.Effort; got != want {
+					t.Errorf("persisted effort = %q, want %q", got, want)
+				}
+			}
+			for _, value := range []string{"low", "medium", "high", "xhigh", "max"} {
+				setEffort(value, http.StatusOK, value)
+			}
+			setEffort("ultra", http.StatusBadRequest, "max")
+			rr := request(http.MethodPost, "/api/agents", `{"name":"researcher","provider":"claude"}`)
+			if rr.Code != http.StatusOK {
+				t.Errorf("create agent after invalid effort: %d %s", rr.Code, rr.Body.String())
+			}
+			setEffort("", http.StatusOK, "")
+		})
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/Podiom/Podiom/internal/capabilities"
 	"github.com/Podiom/Podiom/internal/config"
 	podiomlog "github.com/Podiom/Podiom/internal/logging"
 )
@@ -111,6 +112,10 @@ func (s *Server) patchConfig(w http.ResponseWriter, r *http.Request) {
 		g.Model = *patch.Model
 	}
 	if patch.Effort != nil {
+		if *patch.Effort != "" && !capabilities.HasEffort(capabilities.DefaultEfforts, *patch.Effort) {
+			http.Error(w, fmt.Sprintf("unknown effort %q", *patch.Effort), http.StatusBadRequest)
+			return
+		}
 		g.Effort = *patch.Effort
 	}
 	if patch.PermissionMode != nil {
