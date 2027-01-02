@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -34,7 +35,7 @@ func startedTask(t *testing.T, c *Core, title string) (store.Task, store.Session
 
 func TestDeleteTaskKeepsSessions(t *testing.T) {
 	ctx := context.Background()
-	c, cleanup := newTestCore(t)
+	c, fake, cleanup := newTestCoreAdapter(t)
 	defer cleanup()
 
 	task, sess := startedTask(t, c, "wire up delete")
@@ -65,6 +66,34 @@ func TestDeleteTaskKeepsSessions(t *testing.T) {
 	}
 	if len(sessions) != 1 || sessions[0].ID != sess.ID {
 		t.Fatalf("session should be preserved after task delete: %+v", sessions)
+	}
+
+	const reply = "The follow-up still works."
+	fake.Responses = []string{reply}
+	if _, err := c.AppendTurn(ctx, sess.ID, "continue this conversation"); err != nil {
+		t.Fatalf("append turn after task delete: %v", err)
+	}
+	if len(fake.Requests) != 1 {
+		t.Fatalf("adapter got %d turns after task delete, want 1", len(fake.Requests))
+	}
+	if got, want := fake.Requests[0].Settings.WorkspaceDir, c.AgentPaths(sess.AgentName).Workspace; got != want {
+		t.Fatalf("workspace after task delete = %q, want agent workspace %q", got, want)
+	}
+	answer, err := c.store.LatestTurnAnswer(ctx, sess.ID)
+	if err != nil || answer != reply {
+		t.Fatalf("latest answer after task delete = %q, err = %v; want %q", answer, err, reply)
+	}
+}
+
+func TestSessionProjectContextReturnsTaskLookupError(t *testing.T) {
+	c, cleanup := newTestCore(t)
+	defer cleanup()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, err := c.sessionProjectExecutionContext(ctx, store.Session{TaskID: "unresolved-task"})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("resolve project with canceled task lookup: %v, want context.Canceled", err)
 	}
 }
 
