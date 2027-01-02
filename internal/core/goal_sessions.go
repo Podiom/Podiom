@@ -490,6 +490,9 @@ func (c *Core) StartGoalPlanning(ctx context.Context, goalID string) (store.Sess
 	if err != nil {
 		return store.Session{}, err
 	}
+	if goal.Status != store.GoalActive {
+		return store.Session{}, fmt.Errorf("goal %q is %s; only active goals are planned", goal.ID, goal.Status)
+	}
 	directives, err := c.store.ListPinnedGoalFeedback(ctx, goal.ID)
 	if err != nil {
 		return store.Session{}, err
