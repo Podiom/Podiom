@@ -1337,7 +1337,9 @@ func (c *codexClient) handleServerRequest(msg codexRPCMessage) {
 		return
 	}
 	active, ok := c.waitActiveForRequest(msg.Method, msg.Params, 2*time.Second)
-	decision := PermissionDecision{Behavior: "deny"}
+	// No human said no here: the relay failed, is absent, or the request did
+	// not match a turn. Deny this command without escalating the rest of the turn.
+	decision := PermissionDecision{Behavior: "deny", StrictReview: new(bool)}
 	if ok && active.relay != nil {
 		req := c.codexPermissionRequest(msg.Method, msg.ID, msg.Params, active)
 		got, err := active.relay.RequestPermission(active.ctx, req, active.timeout)
