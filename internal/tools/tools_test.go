@@ -167,6 +167,72 @@ func TestBinaryInstallVerifyAndManifest(t *testing.T) {
 	}
 }
 
+// TestReinstallKeepsProvenance replays a stored spec with no provenance, as the
+// Reinstall button does, over a row written by Migrate.
+func TestReinstallKeepsProvenance(t *testing.T) {
+	payload := []byte("#!/bin/sh\necho demo 1.0\n")
+	sum := sha256.Sum256(payload)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write(payload)
+	}))
+	defer srv.Close()
+	origClient := httpClient
+	httpClient = srv.Client()
+	httpClient.Transport = rewriteTransport{base: srv.URL}
+	defer func() { httpClient = origClient }()
+
+	migrated := ManifestEntry{
+		Tool:           "demo",
+		Installer:      string(InstallerBinary),
+		URL:            "https://example.test/demo",
+		SHA256:         hex.EncodeToString(sum[:]),
+		InstalledBy:    "atlas",
+		SessionID:      "sess-1",
+		RequestID:      "req-9",
+		GoalID:         "goal-4",
+		InstalledAt:    "2026-01-02T03:04:05Z",
+		NeedsReinstall: true,
+	}
+
+	for _, tc := range []struct {
+		name            string
+		from            ManifestEntry
+		wantBy, wantSes string
+	}{
+		{"no provenance", ManifestEntry{}, "atlas", "sess-1"},
+		{"another agent", ManifestEntry{InstalledBy: "nova", SessionID: "sess-2"}, "nova", "sess-2"},
+		{"another agent with no session", ManifestEntry{InstalledBy: "nova"}, "nova", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := filepath.Join(t.TempDir(), "tools")
+			other := ManifestEntry{Tool: "other", Installer: "npm", InstalledBy: "vega"}
+			if err := saveManifest(DirsFor(root), []ManifestEntry{other, migrated}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := Install(context.Background(), migrated.Spec(), root, tc.from); err != nil {
+				t.Fatalf("reinstall: %v", err)
+			}
+			entries, err := loadManifest(DirsFor(root))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(entries) != 2 || entries[0] != other {
+				t.Fatalf("entries = %+v", entries)
+			}
+			got := entries[1]
+			if got.InstalledBy != tc.wantBy || got.SessionID != tc.wantSes {
+				t.Errorf("installed by %q in %q, want %q in %q", got.InstalledBy, got.SessionID, tc.wantBy, tc.wantSes)
+			}
+			if got.RequestID != "req-9" || got.GoalID != "goal-4" {
+				t.Errorf("request %q and goal %q were not kept", got.RequestID, got.GoalID)
+			}
+			if got.NeedsReinstall || got.InstalledAt == migrated.InstalledAt {
+				t.Errorf("row still describes the old install: %+v", got)
+			}
+		})
+	}
+}
+
 // TestInstallerVerificationRejectsMissingExecutable stubs the installer
 // command with a no-op: install "succeeds" but produces no executable, so
 // verification must fail.

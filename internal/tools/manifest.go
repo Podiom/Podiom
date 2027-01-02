@@ -95,6 +95,9 @@ func saveManifest(d Dirs, entries []ManifestEntry) error {
 }
 
 // recordInstall upserts the entry (a re-approved retry replaces the old row).
+// The new row keeps the old one's provenance where the install brings none: the
+// Reinstall button sends only the spec, and no caller can supply RequestID or
+// GoalID again.
 func recordInstall(d Dirs, entry ManifestEntry) error {
 	entries, err := loadManifest(d)
 	if err != nil {
@@ -104,6 +107,18 @@ func recordInstall(d Dirs, entry ManifestEntry) error {
 	for _, e := range entries {
 		if e.Tool != entry.Tool {
 			out = append(out, e)
+			continue
+		}
+		// Who asked and in which session go together, so a new installer is
+		// never shown beside the old one's conversation.
+		if entry.InstalledBy == "" && entry.SessionID == "" {
+			entry.InstalledBy, entry.SessionID = e.InstalledBy, e.SessionID
+		}
+		if entry.RequestID == "" {
+			entry.RequestID = e.RequestID
+		}
+		if entry.GoalID == "" {
+			entry.GoalID = e.GoalID
 		}
 	}
 	if entry.InstalledAt == "" {
