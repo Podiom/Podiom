@@ -11,6 +11,46 @@ import (
 	"github.com/Podiom/Podiom/internal/store"
 )
 
+func TestGoalPlanningRefusesInactiveGoalsWithoutWork(t *testing.T) {
+	ctx := context.Background()
+	for _, status := range []store.GoalStatus{store.GoalPaused, store.GoalReview, store.GoalDone, store.GoalAbandoned} {
+		t.Run(string(status), func(t *testing.T) {
+			c, fake, cleanup := newScheduledTestCore(t)
+			defer cleanup()
+			fake.Responses = []string{"planned"}
+
+			if _, err := c.CreateAgent(ctx, CreateAgentRequest{Name: "lead", Provider: config.ProviderClaude}); err != nil {
+				t.Fatalf("create agent: %v", err)
+			}
+			goal, err := c.CreateGoal(ctx, store.Goal{Title: "Ship it", LeadAgent: "lead"})
+			if err != nil {
+				t.Fatalf("create goal: %v", err)
+			}
+			goal.Status = status
+			if _, err := c.store.UpdateGoal(ctx, goal); err != nil {
+				t.Fatalf("set goal status: %v", err)
+			}
+
+			sess, err := c.StartGoalPlanning(ctx, goal.ID)
+			if err == nil || !strings.Contains(err.Error(), string(status)) || !strings.Contains(err.Error(), "active") {
+				t.Errorf("planning error = %v, want rejection for %s", err, status)
+			}
+			if sess.ID != "" || len(fake.StartRequests) != 0 {
+				t.Errorf("planning returned session %q and started %d adapter turns", sess.ID, len(fake.StartRequests))
+			}
+			if sessions, err := c.store.ListSessions(ctx); err != nil || len(sessions) != 0 {
+				t.Errorf("stored sessions = %d, err = %v; want none", len(sessions), err)
+			}
+			if runs, err := c.store.ListGoalRuns(ctx, goal.ID, 0); err != nil || len(runs) != 0 {
+				t.Errorf("stored goal runs = %d, err = %v; want none", len(runs), err)
+			}
+			if events, err := c.store.ListGoalEventsByKind(ctx, goal.ID, store.GoalEventPlanningStarted, 0); err != nil || len(events) != 0 {
+				t.Errorf("planning-started events = %d, err = %v; want none", len(events), err)
+			}
+		})
+	}
+}
+
 func TestGoalPlanningUsesStoredRunTarget(t *testing.T) {
 	ctx := context.Background()
 	c, fake, cleanup := newScheduledTestCore(t)
