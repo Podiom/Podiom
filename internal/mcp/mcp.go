@@ -690,18 +690,32 @@ func parseTOMLTables(text string) map[string]map[string]any {
 	out := map[string]map[string]any{}
 	scanner := bufio.NewScanner(strings.NewReader(text))
 	current := ""
+	var pending []string
+	depth := 0
 	for scanner.Scan() {
-		line := strings.TrimSpace(stripTOMLComment(scanner.Text()))
+		line, delta := scanTOMLLine(scanner.Text())
+		line = strings.TrimSpace(line)
 		if line == "" {
 			continue
 		}
 		if strings.HasPrefix(line, "[") && strings.HasSuffix(line, "]") {
+			// Discard an unfinished value rather than consuming another server.
+			pending, depth = nil, 0
 			current = strings.Trim(line, "[]")
 			out[current] = map[string]any{}
 			continue
 		}
 		if current == "" {
 			continue
+		}
+		if depth > 0 || delta > 0 {
+			pending = append(pending, line)
+			depth += delta
+			if depth > 0 {
+				continue
+			}
+			line = strings.Join(pending, "\n")
+			pending, depth = nil, 0
 		}
 		k, v, ok := strings.Cut(line, "=")
 		if !ok {
@@ -752,27 +766,35 @@ func parseTOMLValue(v string) any {
 	return unquoteTOML(v)
 }
 
-func stripTOMLComment(line string) string {
-	inString := false
+// scanTOMLLine removes the comment and counts the change in collection
+// depth. Quoted delimiters and comment markers are part of the value.
+func scanTOMLLine(line string) (string, int) {
+	depth := 0
+	var quote rune
 	escaped := false
 	for i, r := range line {
-		if escaped {
-			escaped = false
+		if quote != 0 {
+			if escaped {
+				escaped = false
+			} else if quote == '"' && r == '\\' {
+				escaped = true
+			} else if r == quote {
+				quote = 0
+			}
 			continue
 		}
-		if r == '\\' && inString {
-			escaped = true
-			continue
-		}
-		if r == '"' {
-			inString = !inString
-			continue
-		}
-		if r == '#' && !inString {
-			return line[:i]
+		switch r {
+		case '"', '\'':
+			quote = r
+		case '#':
+			return line[:i], depth
+		case '[', '{':
+			depth++
+		case ']', '}':
+			depth--
 		}
 	}
-	return line
+	return line, depth
 }
 
 func splitTable(s string) []string {
