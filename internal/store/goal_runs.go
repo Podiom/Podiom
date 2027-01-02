@@ -46,7 +46,7 @@ func (s *Store) GetRunningGoalRunBySession(ctx context.Context, sessionID string
 }
 
 func (s *Store) GetRunningGoalRunByGoal(ctx context.Context, goalID string) (GoalRun, error) {
-	run, err := scanGoalRun(s.db.QueryRowContext(ctx, goalRunSelect+` WHERE goal_id = ? AND status = ? ORDER BY started_at DESC LIMIT 1`, goalID, GoalRunRunning))
+	run, err := scanGoalRun(s.db.QueryRowContext(ctx, goalRunSelect+` WHERE goal_id = ? AND status = ? AND kind IN ('planning', 'review') ORDER BY started_at DESC LIMIT 1`, goalID, GoalRunRunning))
 	if errors.Is(err, sql.ErrNoRows) {
 		return GoalRun{}, fmt.Errorf("running goal run for goal %q: %w", goalID, ErrNotFound)
 	}
